@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CaféPro Colombia - Gestión Integral</title>
+
+    <!-- Bootstrap 5.3.8: framework de estilos (cuadrículas, botones, tarjetas) -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Estilos propios de CaféPro -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-light pb-5">
+
+    <!-- =============================================================
+         PANTALLA DE INGRESO
+         Cubre toda la ventana hasta que el usuario inicia sesión.
+         Un mismo formulario sirve para ingresar o para crear la cuenta.
+         ============================================================= -->
+    <div id="auth-screen" class="vh-100 d-flex justify-content-center align-items-center fixed-top auth-screen">
+        <div class="w-100 mx-auto p-4 auth-box tarjeta-auth">
+            <div class="text-center mb-4">
+                <div class="display-1 mb-2" aria-hidden="true">☕</div>
+                <h1 class="h3 fw-bold text-cafe-oscuro">BIENVENIDO A CAFÉPRO</h1>
+                <p class="text-muted fw-bold text-uppercase small">Registra tu unidad productiva</p>
+            </div>
+
+            <form id="form-registro-inicial" class="d-flex flex-column gap-3">
+                <div>
+                    <label for="reg-agricultor" class="form-label small fw-bold text-uppercase text-muted">Nombre del Agricultor</label>
+                    <input type="text" id="reg-agricultor" placeholder="Tu nombre (Ej: Juan Pérez)" class="form-control form-control-lg" required>
+                </div>
+
+                <div>
+                    <label for="reg-cafetal" class="form-label small fw-bold text-uppercase text-muted">Nombre del Cafetal</label>
+                    <input type="text" id="reg-cafetal" placeholder="Nombre del Cafetal (Ej: Finca La Esperanza)" class="form-control form-control-lg" required>
+                </div>
+
+                <div>
+                    <label for="reg-password" class="form-label small fw-bold text-uppercase text-muted">Contraseña</label>
+                    <input type="password" id="reg-password" placeholder="Ingresa tu contraseña" class="form-control form-control-lg" required>
+                </div>
+
+                <div class="text-center mt-1">
+                    <span class="text-muted fw-bold texto-xs">Si es tu primera vez, completa los datos y se creará tu cuenta.</span>
+                </div>
+
+                <!-- Aquí el JavaScript muestra los errores de ingreso -->
+                <p id="auth-error" class="text-danger fw-bold small mb-0" role="alert"></p>
+                <button type="submit" class="btn btn-accion btn-lg w-100 mt-2">Entrar a mi Cafetal</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- =============================================================
+         CABECERA
+         Nivel 1: finca y agricultor (izquierda), fecha y hora (derecha).
+         Nivel 2: botón para cerrar sesión.
+         ============================================================= -->
+    <header class="app-header">
+        <div class="app-header__inner">
+
+            <div class="app-header__top">
+                <div class="app-header__brand">
+                    <div class="app-header__logo" aria-hidden="true">☕</div>
+                    <div class="app-header__titles">
+                        <h1 id="header-finca" class="app-header__finca">MI CAFETAL</h1>
+                        <p id="header-propietario" class="app-header__agricultor">Bienvenido</p>
+                    </div>
+                </div>
+
+                <div class="app-header__fechahora">
+                    <span id="fecha-header" class="app-header__fecha"></span>
+                    <span id="reloj" class="app-header__reloj">12:00</span>
+                </div>
+            </div>
+
+            <div class="app-header__acciones">
+                <button id="btn-cerrar-sesion" type="button" class="app-header__salir">SALIR</button>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- =============================================================
+         CONTENIDO PRINCIPAL
+         Contiene las tres pantallas (Inicio, Finanzas y Noticias).
+         Solo una se muestra a la vez; la barra inferior las intercambia.
+         ============================================================= -->
+    <main class="container py-4 main-app">
+
+        <!-- PANTALLA 1: INICIO (calendario, precio, fase lunar y clima) -->
+        <div id="inicio" class="tab-content active d-flex flex-column gap-4">
+
+            <!-- Calendario agrícola: se despliega y se pliega con el botón -->
+            <article class="card shadow-sm border-0 border-warning border-2">
+                <button id="btn-toggle-calendar" class="btn btn-light btn-calendario w-100 p-3 d-flex justify-content-between align-items-center border-0" aria-expanded="false" aria-controls="cal-content">
+                    <span class="fw-bold text-cafe-oscuro text-uppercase d-flex align-items-center">
+                        <span class="fs-4 me-3" aria-hidden="true">📅</span> Calendario Agrícola
+                    </span>
+                    <span id="cal-icon" class="fs-5 cal-icono" aria-hidden="true">▼</span>
+                </button>
+                <div id="cal-content" class="d-none p-3 bg-white border-top border-warning border-opacity-25">
+                    <div class="text-center mb-3 fw-bold text-cafe-medio text-uppercase small cal-mes" id="cal-mes-actual" aria-live="polite"></div>
+
+                    <!-- Encabezado con los días de la semana -->
+                    <div class="d-flex justify-content-between text-center fw-bold text-muted mb-2 text-uppercase texto-3xs" aria-hidden="true">
+                        <div class="cal-col">Lu</div><div class="cal-col">Ma</div><div class="cal-col">Mi</div><div class="cal-col">Ju</div><div class="cal-col">Vi</div><div class="cal-col">Sa</div><div class="cal-col">Do</div>
+                    </div>
+
+                    <!-- Los días del mes los dibuja el JavaScript -->
+                    <div class="d-flex flex-wrap text-center fw-bold text-dark cal-dias" id="cal-dias"></div>
+                </div>
+            </article>
+
+            <!-- Precio estimado de la carga de café (se pide al backend al cargar la página) -->
+            <article class="card shadow-sm border-0 border-top border-warning border-4">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="badge bg-warning text-dark text-uppercase">Precio de Hoy</span>
+                        <button id="btn-actualizar-precio" class="btn btn-link text-cafe-medio p-0" aria-label="Actualizar precio">
+                            <svg id="syncIcon" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        </button>
+                    </div>
+                    <div class="text-center">
+                        <h2 id="precioDisplay" class="display-5 fw-bold text-dark mb-0" aria-live="polite">Cargando...</h2>
+                        <p class="small text-muted fw-bold text-uppercase">Carga 125kg Pergamino Seco</p>
+                    </div>
+                    <!-- Texto con la fuente de los datos (bolsa, TRM y hora de actualización) -->
+                    <div class="text-center mt-2 px-3">
+                        <p id="precioAviso" class="text-muted texto-3xs fst-italic mb-0">
+                            Cargando información del mercado...
+                        </p>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Fase lunar y clima, en dos columnas -->
+            <div class="row g-3">
+                <div class="col-6">
+                    <div class="card h-100 shadow-sm border-0 text-white text-center card-luna">
+                        <div class="card-body d-flex flex-column justify-content-between">
+                            <p class="small text-uppercase fw-bold opacity-75 mb-2">Fase Lunar</p>
+                            <div id="lunaIcono" class="display-4 mb-2" aria-hidden="true">🌑</div>
+                            <p id="lunaNombre" class="fw-bold text-uppercase mb-0" aria-live="polite">Nueva</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="card h-100 shadow-sm border-0 text-white text-center bg-info">
+                        <div class="card-body d-flex flex-column justify-content-between">
+                            <p class="small text-uppercase fw-bold opacity-75 mb-1">Clima Local</p>
+                            <div id="clima-icono" class="display-4 mb-1" aria-hidden="true">🌤️</div>
+                            <p id="clima-temperatura" class="h5 fw-bold mb-1" aria-live="polite">Cargando...</p>
+                            <div class="bg-dark bg-opacity-10 rounded p-1">
+                                <p class="fw-bold text-uppercase mb-0 texto-4xs">Viento</p>
+                                <p id="clima-viento" class="mb-0 texto-2xs" aria-live="polite">Cargando...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANTALLA 2: FINANZAS (balance, formulario de registro e historial) -->
+        <div id="calculadora" class="tab-content flex-column gap-4 d-none">
+
+            <!-- Suma de las ganancias de todos los registros -->
+            <div class="card shadow-sm border-0 mb-4 text-white card-balance">
+                <div class="card-body">
+                    <p class="small text-uppercase fw-bold opacity-75 mb-1">Balance de Temporada</p>
+                    <h3 id="ganancia-total-display" class="display-6 fw-bold mb-0" aria-live="polite">$0.00</h3>
+                </div>
+            </div>
+
+            <!-- Formulario para registrar un pase de cosecha -->
+            <div class="card shadow-sm border-0 border-bottom border-primary border-4 mb-4">
+                <div class="card-body">
+                    <h2 class="h5 fw-bold text-uppercase mb-4">Registro de Pase</h2>
+                    <form id="form-finanzas" class="row g-3">
+                        <div class="col-6">
+                            <label for="kilos-seco" class="form-label small fw-bold text-uppercase text-muted">Kilos secos:</label>
+                            <input type="number" id="kilos-seco" class="form-control" placeholder="0.0" required min="1">
+                        </div>
+                        <div class="col-6">
+                            <label for="kilos-cereza" class="form-label small fw-bold text-uppercase text-muted">Kilos cereza:</label>
+                            <input type="number" id="kilos-cereza" class="form-control" placeholder="0.0">
+                        </div>
+                        <div class="col-6">
+                            <label for="precio-venta-manual" class="form-label small fw-bold text-uppercase text-muted">Precio por kilo:</label>
+                            <input type="number" id="precio-venta-manual" class="form-control" placeholder="Opcional (ej: 14800)">
+                        </div>
+                        <div class="col-6">
+                            <label for="egresos-produccion" class="form-label small fw-bold text-uppercase text-muted">Egresos:</label>
+                            <input type="number" id="egresos-produccion" class="form-control" placeholder="$0.00">
+                        </div>
+                        <div class="col-12 mt-4">
+                            <button type="submit" class="btn btn-accion w-100 py-3">Guardar Registro Real</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Lista de registros guardados (la dibuja el JavaScript) -->
+            <div id="historial-finanzas" aria-live="polite"></div>
+        </div>
+
+        <!-- PANTALLA 3: NOTICIAS -->
+        <div id="noticias" class="tab-content flex-column gap-4 d-none">
+            <h2 class="h5 fw-bold text-uppercase d-flex align-items-center mb-0 text-dark">
+                <span class="me-2 fs-4" aria-hidden="true">📰</span> Noticias y Actualidad
+            </h2>
+
+            <!-- Las noticias del sector las inserta el JavaScript al cargar la página -->
+            <div id="contenedor-noticias">
+                <p class="text-center text-muted my-4">Cargando noticias del sector...</p>
+            </div>
+        </div>
+
+        <!-- PANTALLA 4: MI CUENTA -->
+        <div id="cuenta" class="tab-content flex-column gap-4 d-none">
+            <h2 class="h5 fw-bold text-uppercase d-flex align-items-center mb-3 text-dark">
+                <span class="me-2 fs-4" aria-hidden="true">👤</span> Mi Cuenta
+            </h2>
+
+            <!-- Formulario para editar datos del cafetal -->
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-body">
+                    <h3 class="h6 fw-bold text-uppercase text-muted mb-3">Datos del Cafetal y Propietario</h3>
+                    <form id="form-cuenta" class="row g-3">
+                        <div class="col-12">
+                            <label for="cuenta-agricultor" class="form-label small fw-bold text-uppercase text-muted">Nombre del Agricultor</label>
+                            <input type="text" id="cuenta-agricultor" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="cuenta-cafetal" class="form-label small fw-bold text-uppercase text-muted">Nombre del Cafetal</label>
+                            <input type="text" id="cuenta-cafetal" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="cuenta-password-actual" class="form-label small fw-bold text-uppercase text-muted">Contraseña Actual (opcional, solo si deseas cambiarla)</label>
+                            <input type="password" id="cuenta-password-actual" class="form-control" placeholder="Deja vacío si no quieres cambiarla">
+                        </div>
+                        <div class="col-12">
+                            <label for="cuenta-password-nueva" class="form-label small fw-bold text-uppercase text-muted">Nueva Contraseña (mín. 6 caracteres)</label>
+                            <input type="password" id="cuenta-password-nueva" class="form-control" placeholder="Nueva contraseña">
+                        </div>
+                        <div class="col-12">
+                            <label for="cuenta-password-confirmar" class="form-label small fw-bold text-uppercase text-muted">Confirmar Nueva Contraseña</label>
+                            <input type="password" id="cuenta-password-confirmar" class="form-control" placeholder="Repite la nueva contraseña">
+                        </div>
+                        <div class="col-12 mt-2">
+                            <p id="cuenta-error" class="text-danger fw-bold small mb-0" role="alert"></p>
+                        </div>
+                        <div class="col-12 mt-3">
+                            <button type="submit" class="btn btn-accion w-100 py-3">Guardar Cambios</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Zona de peligro: eliminar cuenta -->
+            <div class="card shadow-sm border-0 border-danger border-2">
+                <div class="card-body text-center">
+                    <p class="text-muted small mb-3">Esta acción elimina tu cuenta y <strong>todos tus registros de cosecha</strong>. No se puede deshacer.</p>
+                    <button type="button" id="btn-eliminar-cuenta" class="btn btn-outline-danger w-100 py-2 fw-bold text-uppercase">Eliminar mi Cuenta Permanentemente</button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- =============================================================
+         BARRA DE NAVEGACIÓN INFERIOR
+         Cada botón indica con data-tab la pantalla que debe mostrar.
+         ============================================================= -->
+    <nav class="fixed-bottom bg-white border-top shadow-lg d-flex justify-content-around py-2 nav-inferior" role="navigation" aria-label="Navegación principal">
+        <button class="btn btn-link text-decoration-none text-muted d-flex flex-column align-items-center nav-btn nav-active" data-tab="inicio" aria-label="Ir a Inicio">
+            <span class="fs-4" aria-hidden="true">🏠</span>
+            <span class="small fw-bold text-uppercase texto-3xs">Inicio</span>
+        </button>
+        <button class="btn btn-link text-decoration-none text-muted d-flex flex-column align-items-center nav-btn" data-tab="calculadora" aria-label="Ir a Finanzas">
+            <span class="fs-4" aria-hidden="true">📊</span>
+            <span class="small fw-bold text-uppercase texto-3xs">Finanzas</span>
+        </button>
+        <button class="btn btn-link text-decoration-none text-muted d-flex flex-column align-items-center nav-btn" data-tab="noticias" aria-label="Ir a Noticias">
+            <span class="fs-4" aria-hidden="true">📰</span>
+            <span class="small fw-bold text-uppercase texto-3xs">Noticias</span>
+        </button>
+        <button class="btn btn-link text-decoration-none text-muted d-flex flex-column align-items-center nav-btn" data-tab="cuenta" aria-label="Mi Cuenta">
+            <span class="fs-4" aria-hidden="true">👤</span>
+            <span class="small fw-bold text-uppercase texto-3xs">Cuenta</span>
+        </button>
+    </nav>
+
+    <!-- Scripts: primero Bootstrap y luego la lógica de CaféPro -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

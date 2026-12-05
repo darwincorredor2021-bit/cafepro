@@ -1,0 +1,6 @@
+# Ignorar archivos locales de entorno, dependencias y sistema
+.env
+**/.env
+node_modules/
+**/node_modules/
+.DS_Store
