@@ -30,37 +30,39 @@ El sistema sigue una arquitectura **cliente–servidor**:
 ```text
 cafepro/
 ├── README.md
-├── iniciar-backend.bat            # Atajo para Windows: instala y arranca el backend
+├── .gitignore                         # Ignora .env, node_modules/, .DS_Store
+├── .github/workflows/pages.yml        # Workflow GitHub Actions para GitHub Pages
+├── iniciar-backend.bat                # Atajo para Windows: instala y arranca el backend
 ├── cafepro-frontend/
-│   ├── index.html                 # Estructura de la interfaz (pantallas)
-│   ├── styles.css                 # Estilos propios (complementan a Bootstrap)
-│   ├── app.js                     # Lógica del cliente: clase GestorCafePro
-│   ├── fondo-colinas.svg          # Imagen de fondo
-│   └── decor-rama.svg             # Decoración
+│   ├── index.html                     # Estructura de la interfaz (pantallas)
+│   ├── styles.css                     # Estilos propios (complementan a Bootstrap)
+│   ├── app.js                         # Lógica del cliente: clase GestorCafePro
+│   ├── fondo-colinas.svg              # Imagen de fondo
+│   └── decor-rama.svg                 # Decoración
 └── cafepro-backend/
-    ├── app.js                     # Punto de entrada: clase Servidor (Express)
+    ├── app.js                         # Punto de entrada: clase Servidor (Express)
     ├── config/
-    │   └── db.js                  # Conexión a MySQL (clase Database)
+    │   └── db.js                      # Conexión a MySQL (clase Database)
     ├── controllers/
-    │   ├── BaseController.js      # Clase padre: manejo común de errores
-    │   ├── UsuarioController.js   # CRUD de usuarios y login
-    │   ├── RegistroController.js  # CRUD de registros de cosecha
-    │   ├── PrecioController.js    # Precio estimado de la carga de café
-    │   └── NoticiasController.js  # Noticias del sector (RSS)
+    │   ├── BaseController.js          # Clase padre: manejo común de errores
+    │   ├── UsuarioController.js       # CRUD de usuarios y login
+    │   ├── RegistroController.js      # CRUD de registros de cosecha
+    │   ├── PrecioController.js        # Precio estimado de la carga de café
+    │   └── NoticiasController.js      # Noticias del sector (RSS)
     ├── routes/
     │   ├── usuarios.routes.js
     │   ├── registros.routes.js
     │   ├── precio.routes.js
     │   └── noticias.routes.js
     ├── sql/
-    │   └── schema.sql             # Creación de la base de datos y sus tablas
-    ├── env.example                # Plantilla de variables de entorno
+    │   └── schema.sql                 # Creación de la base de datos y sus tablas
+    ├── env.example                    # Plantilla de variables de entorno
     ├── .gitignore
     ├── package.json
     └── package-lock.json
 ```
 
-> En producción, `cafepro-frontend` y `cafepro-backend` son **dos repositorios independientes** de GitHub (ver sección 5).
+> En producción, ambos módulos se gestionan desde este **único repositorio** monorepo: `https://github.com/darwincorredor2021-bit/cafepro`.
 
 ---
 
@@ -94,8 +96,8 @@ cafepro/
 ### 4.1 Clonar el repositorio
 
 ```bash
-git clone https://github.com/darwincorredor2021-bit/cafepro-backend.git
-git clone https://github.com/darwincorredor2021-bit/cafepro-frontend.git
+git clone https://github.com/darwincorredor2021-bit/cafepro.git
+cd cafepro
 ```
 
 ### 4.2 Crear la base de datos
@@ -152,13 +154,13 @@ El proyecto está publicado con servicios gratuitos, cada pieza en su plataforma
 
 | Pieza | Plataforma | Dirección |
 |---|---|---|
-| Base de datos MySQL | **Aiven** (plan gratuito) | Conexión cifrada (SSL) |
+| Base de datos MySQL | **Clever Cloud** (plan gratuito DEV) | `bjgqhvicsf2n52vrgi2d-mysql.services.clever-cloud.com:3306` |
 | Backend (API) | **Render** (Web Service gratuito) | `https://cafepro-backend.onrender.com` |
-| Frontend | **GitHub Pages** | `https://darwincorredor2021-bit.github.io/cafepro-frontend/` |
+| Frontend | **GitHub Pages** | `https://darwincorredor2021-bit.github.io/cafepro/` |
 
-**Base de datos (Aiven).** Se creó un servicio MySQL gratuito, se conectó desde MySQL Workbench con SSL y se ejecutó `schema.sql` para crear las tablas.
+**Base de datos (Clever Cloud).** Se creó un servicio MySQL gratuito (plan DEV) en Clever Cloud; no requiere certificado SSL externo. Se ejecutó `cafepro-backend/sql/schema.sql` para crear las tablas `usuarios` y `registros_cosecha`. El plan DEV admite hasta 5 conexiones simultáneas y 10 MB de almacenamiento.
 
-**Backend (Render).** El repositorio `cafepro-backend` se conecta a Render como *Web Service* con:
+**Backend (Render).** Se conecta el repositorio **monorepo `cafepro`** a Render como *Web Service* con **Root Directory: `cafepro-backend`**:
 
 - **Build Command:** `npm install`
 - **Start Command:** `npm start`
@@ -166,16 +168,15 @@ El proyecto está publicado con servicios gratuitos, cada pieza en su plataforma
 
 | Variable | Valor |
 |---|---|
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | Datos de conexión entregados por Aiven |
-| `DB_NAME` | `cafepro_db` |
-| `DB_SSL` | `true` |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | Datos de conexión entregados por Clever Cloud |
+| `DB_NAME` | `bjgqhvicsf2n52vrgi2d` |
 | `BOLSA_RESPALDO`, `TRM_RESPALDO` | Opcionales: valores de respaldo del precio |
 
 Cada `git push` al repositorio vuelve a desplegar el backend automáticamente.
 
-**Frontend (GitHub Pages).** En el repositorio `cafepro-frontend`: **Settings → Pages → Deploy from a branch → `main` / `(root)`**. GitHub publica el sitio y entrega el enlace público.
+**Frontend (GitHub Pages).** En el repositorio `cafepro`: **Settings → Pages → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` publica automáticamente la carpeta `cafepro-frontend` en cada push a `main`.
 
-> **Plan gratuito:** Render duerme el servidor tras 15 minutos sin visitas, por lo que la primera carga puede tardar hasta un minuto. Por eso el frontend "despierta" el servidor al abrirse y muestra un aviso mientras espera. Aiven puede apagar el servicio de base de datos si pasa mucho tiempo sin actividad; se vuelve a encender desde su consola.
+> **Plan gratuito:** Render duerme el servidor tras 15 minutos sin visitas, por lo que la primera carga puede tardar hasta un minuto. Por eso el frontend "despierta" el servidor al abrirse y muestra un aviso mientras espera. El plan gratuito DEV de Clever Cloud admite hasta 5 conexiones simultáneas y 10 MB de almacenamiento.
 
 ---
 
