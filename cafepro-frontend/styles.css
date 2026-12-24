@@ -416,3 +416,115 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
     .app-header__salir { transition: none; }
 }
+
+/* =====================================================================
+   9. PANTALLA TIENDA (compra de insumos para la finca)
+   ===================================================================== */
+
+/* Encabezado de la pestaña con título + botones de vista. */
+#tienda > .d-flex {
+    flex-wrap: wrap;
+    gap: var(--hdr-gap, 12px);
+}
+
+/* Botón de vista "Catálogo / Mis pedidos" dentro del encabezado de la tienda. */
+#tienda .btnVerCatalogo,
+#tienda .btnVerMisPedidos {
+    white-space: nowrap;
+}
+
+/* Buscador a ancho completo. */
+#tienda .input-group .form-control {
+    min-width: 0;
+}
+
+/* Carrusel de categorías: deslizable horizontal sin envolver. */
+.categorias-scroll {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+}
+
+.categorias-scroll .d-inline-flex {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+}
+
+/* Cada chip de categoría no debe encogerse ni el carrusel se rompe. */
+.categorias-scroll .categoria-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* En pantallas muy angostas (móvil), las categorías y botones se apilan en columna */
+@media (max-width: 452px) {
+    .categorias-scroll .categoria-btn {
+        flex: 0 0 100%;
+        justify-content: center;
+    }
+    #tienda > .d-flex {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    #tienda .btnVerCatalogo,
+    #tienda .btnVerMisPedidos {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* Carrusel de destacados: deslizable horizontal. */
+#franjaDestacados .destacados-scroll {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+}
+
+#franjaDestacados .destacados-scroll .d-inline-flex {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+}
+
+/* Cada destacado no debe encogerse. */
+#franjaDestacados .destacados-scroll .producto-destacado,
+#franjaDestacados .destacados-scroll .btn {
+    flex: 0 0 auto;
+}
+
+/* Cuadrícula responsive de tarjetas de producto. */
+#gridProductos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--hdr-gap, 12px);
+}
+
+#gridProductos .col-12,
+#gridProductos .col-sm-6,
+#gridProductos .col-md-4,
+#gridProductos .col-lg-3 {
+    display: block;
+    min-width: 0;
+}
+
+/* En móvil, la cuadrícula usa una sola columna (auto-fill la rellena solo si hay espacio). */
+@media (max-width: 575px) {
+    #gridProductos {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* En móviles muy angostos (360px-452px), asegurar que el buscador y botones no se corten */
+@media (max-width: 452px) {
+    #tienda .input-group {
+        width: 100%;
+    }
+    #tienda .input-group .form-control,
+    #tienda .input-group .btn {
+        width: 100%;
+        box-sizing: border-box;
+    }
+}
