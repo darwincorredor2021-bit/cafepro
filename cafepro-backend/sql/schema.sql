@@ -41,3 +41,82 @@ CREATE TABLE IF NOT EXISTS registros_cosecha (
     FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
     ON DELETE CASCADE
 );
+
+-- 5. Tabla de productos de la tienda (insumos para la finca cafetera)
+-- IDempotente: seguro ejecutar varias veces sin borrar datos.
+CREATE TABLE IF NOT EXISTS productos (
+  id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre          VARCHAR(100) NOT NULL,
+  presentacion    VARCHAR(50) NOT NULL,
+  precio_cop      DECIMAL(12,2) NOT NULL DEFAULT 0,
+  stock_actual    INT UNSIGNED NOT NULL DEFAULT 0,
+  categoria ENUM('Abonos','Herramientas','Plagas','Cosecha','Riego','Protección','Empaque') NOT NULL,
+  UNIQUE KEY (nombre, presentacion)
+);
+
+-- 6. Tabla de pedidos (compras) de cada usuario
+-- IDempotente: seguro ejecutar varias veces sin borrar datos.
+CREATE TABLE IF NOT EXISTS pedidos (
+  id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  usuario_id      INT UNSIGNED NOT NULL,
+  fecha_pedido    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  total_cop       DECIMAL(12,2) NOT NULL DEFAULT 0,
+  forma_pago ENUM('contraentrega','transferencia_simulada') NOT NULL,
+  estado ENUM('pendiente','pagado','enviado','cancelado') NOT NULL DEFAULT 'pendiente',
+
+  -- Llave foránea: relaciona el pedido con un usuario existente.
+  -- ON DELETE CASCADE: si se borra el usuario, se borran también sus pedidos.
+  CONSTRAINT fk_pedido_usuario
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+    ON DELETE CASCADE
+);
+
+-- 7. Tabla de ítems de pedido (los productos dentro de cada pedido)
+-- IDempotente: seguro ejecutar varias veces sin borrar datos.
+CREATE TABLE IF NOT EXISTS pedido_items (
+  id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  pedido_id       INT UNSIGNED NOT NULL,
+  producto_id     INT UNSIGNED NOT NULL,
+  cantidad        INT UNSIGNED NOT NULL DEFAULT 1,
+  subtotal_cop    DECIMAL(12,2) NOT NULL DEFAULT 0,
+
+  -- Llave foránea: relaciona el ítem con su pedido.
+  -- ON DELETE CASCADE: si se borra el pedido, se borran sus ítems.
+  CONSTRAINT fk_item_pedido
+    FOREIGN KEY (pedido_id) REFERENCES pedidos(id)
+    ON DELETE CASCADE,
+
+  -- Llave foránea: relaciona el ítem con un producto.
+  -- ON DELETE RESTRICT: no se puede borrar un producto si tiene ítems en pedidos activos.
+  CONSTRAINT fk_item_producto
+    FOREIGN KEY (producto_id) REFERENCES productos(id)
+    ON DELETE RESTRICT
+);
+
+-- 8. Productos semilla para la tienda (insumos para la finca cafetera)
+-- IDempotente: seguro ejecutar varias veces; no inserta si ya existen.
+INSERT IGNORE INTO productos (nombre, presentacion, precio_cop, stock_actual, categoria) VALUES
+-- Abonos
+('Fertilizante Nitrogenado', 'Saco 50kg', 45000, 20, 'Abonos'),
+('Fósforo y Potasio', 'Saco 50kg', 38000, 15, 'Abonos'),
+('Compost Orgánico', 'Saco 30kg', 28000, 25, 'Abonos'),
+-- Herramientas
+('Machete', 'Unidad', 35000, 30, 'Herramientas'),
+('Poda Secadores', 'Conjunto 3 pzas', 22000, 18, 'Herramientas'),
+('Carreta Manual', 'Unidad', 120000, 5, 'Herramientas'),
+-- Plagas
+('Insecticida Orgánico', 'Litro', 18000, 40, 'Plagas'),
+('Fungicida de Campo', 'Litro', 25000, 35, 'Plagas'),
+('Trampa Feromonal', 'Unidad', 15000, 50, 'Plagas'),
+-- Cosecha
+('Malla de Cosecha', 'Rollo 10m', 18000, 12, 'Cosecha'),
+('Cestas de Mimbre', 'Unidad 5kg', 12000, 20, 'Cosecha'),
+-- Riego
+('Tubería riego goteo', 'Rollo 100m', 85000, 8, 'Riego'),
+('Pico riego', 'Unidad', 28000, 22, 'Riego'),
+-- Protección
+('Cobertura plástica', 'Lámina 4x10m', 35000, 10, 'Protección'),
+('Repelente animal', 'Litro', 22000, 16, 'Protección'),
+-- Empaque
+('Sacos pergamino', 'Saco 50kg', 32000, 28, 'Empaque'),
+('Etiquetas café', 'Rollo 100 u.', 8500, 45, 'Empaque');

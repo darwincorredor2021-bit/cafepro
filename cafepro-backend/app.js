@@ -17,6 +17,7 @@ const usuariosRoutes = require('./routes/usuarios.routes');
 const registrosRoutes = require('./routes/registros.routes');
 const precioRoutes = require('./routes/precio.routes');
 const noticiasRoutes = require('./routes/noticias.routes');
+const tiendaRoutes = require('./routes/tienda.routes');
 
 /**
  * Clase que representa el servidor. Separa la configuración en métodos
@@ -55,6 +56,7 @@ class Servidor {
     this.app.use('/api/registros', registrosRoutes); // registros de cosecha
     this.app.use('/api/precio', precioRoutes);       // precio estimado del café
     this.app.use('/api/noticias', noticiasRoutes);   // noticias del sector
+    this.app.use('/api/tienda', tiendaRoutes);       // tienda de insumos para la finca
 
     // Si ninguna ruta coincidió con la petición, se responde 404.
     // Debe ir DESPUÉS de todas las rutas.
