@@ -1,0 +1,290 @@
+/* =====================================================================
+   tienda.css — Estilos responsive y carruseles de la Tienda (CaféPro)
+   Se carga después de styles.css para corregir el desbordamiento en
+   móvil y evitar sobrescribir el resto de estilos propios del proyecto.
+   ===================================================================== */
+
+#tienda,
+#tienda .tienda-header,
+#tienda .tienda-vistas,
+#vistaCatalogoTienda,
+#vistaCatalogoTienda > *,
+#tienda .card,
+#tienda .card-body,
+#tienda .input-group,
+#contenedorPedidos {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+#tienda {
+    width: 100%;
+    padding-bottom: 6rem;
+    overflow-x: clip;
+}
+
+#tienda .tienda-header h2 {
+    min-width: 0;
+}
+
+#tienda .tienda-vistas .btn {
+    white-space: nowrap;
+}
+
+/* Contraste garantizado en botones principales y secundarios de la Tienda */
+#tienda .btn-accion,
+#tienda .btn-accion:hover,
+#tienda .btn-accion:focus,
+#tienda .btn-accion:active {
+    background-color: #1f4d2e !important;
+    border-color: #1f4d2e !important;
+    color: #ffffff !important;
+    --bs-btn-color: #ffffff;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-bg: #1f4d2e;
+    --bs-btn-hover-bg: #173b23;
+    --bs-btn-active-bg: #13301c;
+    --bs-btn-border-color: #1f4d2e;
+    --bs-btn-hover-border-color: #173b23;
+    --bs-btn-active-border-color: #13301c;
+}
+
+#tienda .btn-accion:hover {
+    background-color: #173b23 !important;
+    border-color: #173b23 !important;
+}
+
+#tienda .btn-accion:disabled,
+#tienda .btn-accion.disabled {
+    background-color: #5b6d61 !important;
+    border-color: #5b6d61 !important;
+    color: #ffffff !important;
+    opacity: 0.78;
+}
+
+#tienda .btn-outline-secondary {
+    color: #3d2b1f !important;
+    border-color: #c7bfb2 !important;
+    background-color: #ffffff !important;
+}
+
+#tienda .btn-outline-secondary:hover,
+#tienda .btn-outline-secondary:focus {
+    background-color: #f3efe8 !important;
+    border-color: #9e9585 !important;
+    color: #2b1d14 !important;
+}
+
+#busquedaTienda {
+    min-width: 0;
+}
+
+#btnBuscarTienda {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+/* Carrusel horizontal de categorías (scrollbar fina visible en escritorio) */
+#tienda .categorias-scroll {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: #b8af9f transparent;
+    padding: 0.65rem 0.75rem 0.45rem;
+}
+
+#tienda .categorias-scroll::-webkit-scrollbar {
+    height: 5px;
+}
+
+#tienda .categorias-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#tienda .categorias-scroll::-webkit-scrollbar-thumb {
+    background: #c5bcae;
+    border-radius: 999px;
+}
+
+#tienda .categorias-track {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.45rem;
+    width: max-content;
+    padding-right: 0.5rem;
+}
+
+#tienda .categoria-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: start;
+    border: 1px solid #d5cfc4;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #3d2b1f;
+    text-decoration: none;
+    padding: 0.42rem 0.9rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#tienda .categoria-btn:hover {
+    border-color: #1f4d2e;
+    color: #1f4d2e;
+}
+
+#tienda .categoria-btn.active {
+    background: #1f4d2e;
+    border-color: #1f4d2e;
+    color: #ffffff;
+}
+
+/* Franja horizontal de destacados */
+#tienda .destacados-scroll {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: #b8af9f transparent;
+    padding: 0 0.75rem 0.65rem;
+}
+
+#tienda .destacados-scroll::-webkit-scrollbar {
+    height: 5px;
+}
+
+#tienda .destacados-scroll::-webkit-scrollbar-thumb {
+    background: #c5bcae;
+    border-radius: 999px;
+}
+
+#tienda .destacados-track {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.65rem;
+    width: max-content;
+    padding-right: 0.5rem;
+}
+
+#tienda .producto-destacado {
+    flex: 0 0 165px;
+    scroll-snap-align: start;
+}
+
+/* Cuadrícula de productos independiente de Bootstrap .row/.col-*
+   y blindada contra reglas heredadas de styles.css */
+#tienda #gridProductos {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)) !important;
+    gap: 0.75rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+#tienda #gridProductos > * {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+#tienda #gridProductos .grid-mensaje {
+    grid-column: 1 / -1;
+}
+
+#tienda #gridProductos .producto-card {
+    background: #ffffff;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    height: 100%;
+}
+
+#tienda #gridProductos .card-body {
+    padding: 0.85rem !important;
+}
+
+#tienda #gridProductos .card-title {
+    font-size: 0.92rem;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+#tienda #gridProductos .card-text {
+    font-size: 0.74rem;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+/* Botón flotante del carrito (por encima de la barra inferior) */
+.btn-carrito-flotante {
+    position: fixed;
+    right: 16px;
+    bottom: 84px;
+    z-index: 1020;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-radius: 999px;
+    padding: 0.65rem 1.05rem;
+    font-weight: 700;
+    color: #ffffff !important;
+    background-color: #1f4d2e !important;
+    border-color: #1f4d2e !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.badge-carrito {
+    min-width: 1.35rem;
+    height: 1.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    background: #dc3545;
+    color: #ffffff;
+    padding: 0 0.35rem;
+}
+
+@media (max-width: 480px) {
+    #tienda .tienda-header {
+        align-items: flex-start !important;
+    }
+    #tienda .tienda-header h2 {
+        font-size: 1rem;
+    }
+    #formBuscarTienda .form-control,
+    #formBuscarTienda .btn {
+        font-size: 0.875rem;
+    }
+    #tienda #gridProductos {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+    }
+    .btn-carrito-flotante {
+        right: 12px;
+        bottom: 80px;
+        padding: 0.55rem 0.9rem;
+        font-size: 0.875rem;
+    }
+}

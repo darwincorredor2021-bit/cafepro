@@ -2,32 +2,20 @@
 // app.js — Lógica del frontend de CaféPro
 // Todo el comportamiento de la página vive en la clase GestorCafePro:
 // inicio de sesión, registros de cosecha, precio del café, clima, fase
-// lunar, calendario y noticias. Se comunica con el backend mediante fetch().
+// lunar, calendario, noticias y tienda de insumos.
 // =====================================================================
 
-// ---------------------------------------------------------------------
-// CONFIGURACIÓN DEL BACKEND
-// ---------------------------------------------------------------------
 const URL_BACKEND_NUBE = 'https://cafepro-backend.onrender.com'; // servidor en producción (Render)
 const URL_BACKEND_LOCAL = 'http://localhost:3000';               // servidor en tu computador
 
-// Si la página se abre desde el computador (localhost o un archivo local) se usa
-// el backend local; si se abre desde internet (GitHub Pages) se usa el de la nube.
 const ESTA_EN_LOCAL = ['localhost', '127.0.0.1', ''].includes(location.hostname);
 const URL_BACKEND = ESTA_EN_LOCAL ? URL_BACKEND_LOCAL : URL_BACKEND_NUBE;
 
-/**
- * Clase principal de la aplicación (Programación Orientada a Objetos).
- * Agrupa los datos del usuario y todos los métodos que dibujan y
- * actualizan la pantalla.
- */
 class GestorCafePro {
     constructor() {
-        // Direcciones del backend: baseUrl para la raíz y apiUrl para los endpoints /api.
         this.baseUrl = URL_BACKEND;
         this.apiUrl = `${URL_BACKEND}/api`;
 
-        // Datos del usuario que inició sesión. Los registros se cargan desde MySQL.
         this.userData = {
             id: null,
             finca: "",
@@ -35,37 +23,32 @@ class GestorCafePro {
             registros: []
         };
 
-        // Precio de una CARGA (125 kg de pergamino seco). Empieza con un valor de
-        // referencia y se reemplaza por el precio real que entrega el backend.
         this.precioReferenciaHoy = 2040000;
-        this.precioCargado = false; // pasa a true cuando llega el primer precio real
+        this.precioCargado = false;
         this.kilosPorCarga = 125;
+
+        // Estado de la Tienda
+        this.categoriaActual = 'Todos';
+        this.categoriasCargadas = false;
 
         this.init();
     }
 
-    /**
-     * Arranca la aplicación: restaura la sesión, muestra fecha, hora, luna y
-     * clima, activa los botones y pide al backend el precio y las noticias.
-     */
     init() {
         this.verificarSesion();
         this.actualizarReloj();
-        setInterval(() => this.actualizarReloj(), 1000); // el reloj se refresca cada segundo
+        setInterval(() => this.actualizarReloj(), 1000);
         this.calcularFaseLunar();
         this.obtenerClimaDesdeAPI();
         this.asignarEventos();
         this.despertarServidor();
         this.actualizarPrecioRealTime();
         this.cargarNoticias();
+        this.actualizarBadgeCarrito();
+        this.actualizarCabeceraSeccion('inicio', false);
+        requestAnimationFrame(() => this.moverIndicadorNav('inicio'));
     }
 
-    /**
-     * El servidor gratuito de Render se "duerme" tras 15 minutos sin visitas y
-     * tarda cerca de un minuto en despertar. Al abrir la página se le envía una
-     * petición silenciosa para que ya esté despierto cuando el usuario termine
-     * de escribir sus datos.
-     */
     async despertarServidor() {
         try {
             await fetch(`${this.baseUrl}/`);
@@ -78,11 +61,6 @@ class GestorCafePro {
     // EVENTOS
     // -----------------------------------------------------------------
 
-    /**
-     * Conecta cada botón y formulario de la página con su método.
-     * Cada elemento se comprueba antes (if) para que, si alguno no existe en el
-     * HTML, el resto de la aplicación siga funcionando.
-     */
     asignarEventos() {
         const formRegistro = document.getElementById('form-registro-inicial');
         if (formRegistro) formRegistro.addEventListener('submit', (e) => this.completarRegistro(e));
@@ -99,8 +77,6 @@ class GestorCafePro {
         const formFinanzas = document.getElementById('form-finanzas');
         if (formFinanzas) formFinanzas.addEventListener('submit', (e) => this.registrarFinanzas(e));
 
-        // Delegación de eventos: como los botones de eliminar/editar se crean dinámicamente,
-        // se escucha un solo clic en el historial y se detecta cuál botón fue presionado.
         const historial = document.getElementById('historial-finanzas');
         if (historial) {
             historial.addEventListener('click', (e) => {
@@ -112,31 +88,127 @@ class GestorCafePro {
             });
         }
 
-        // Formulario de Mi Cuenta
         const formCuenta = document.getElementById('form-cuenta');
         if (formCuenta) formCuenta.addEventListener('submit', (e) => this.actualizarCuenta(e));
 
-        // Botón eliminar cuenta
         const btnEliminarCuenta = document.getElementById('btn-eliminar-cuenta');
         if (btnEliminarCuenta) btnEliminarCuenta.addEventListener('click', () => this.eliminarCuenta());
 
-        // Botones de la barra inferior: cada uno indica en data-tab qué pantalla mostrar.
+        // Barra inferior de navegación
         document.querySelectorAll('.nav-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const tabId = e.currentTarget.getAttribute('data-tab');
                 this.cambiarTab(tabId);
             });
         });
+
+        // Recoloca la pastilla deslizante si cambia el tamaño de la ventana
+        window.addEventListener('resize', () => {
+            const activa = document.querySelector('.nav-btn.nav-active');
+            this.moverIndicadorNav(activa ? activa.getAttribute('data-tab') : 'inicio');
+        });
+
+        // ---- Eventos de la Tienda ----
+        const btnVerCatalogo = document.getElementById('btnVerCatalogo');
+        if (btnVerCatalogo) {
+            btnVerCatalogo.addEventListener('click', () => this.mostrarVistaTienda('catalogo'));
+        }
+
+        const btnVerMisPedidos = document.getElementById('btnVerMisPedidos');
+        if (btnVerMisPedidos) {
+            btnVerMisPedidos.addEventListener('click', () => this.mostrarVistaTienda('pedidos'));
+        }
+
+        const formBuscarTienda = document.getElementById('formBuscarTienda');
+        if (formBuscarTienda) {
+            formBuscarTienda.addEventListener('submit', (e) => this.cargarProductos(e));
+        }
+
+        const inputBusqueda = document.getElementById('busquedaTienda');
+        if (inputBusqueda) {
+            const buscarDebounced = this.buscarConDebounce(() => this.cargarProductos(), 300);
+            inputBusqueda.addEventListener('input', buscarDebounced);
+        }
+
+        const listaCategorias = document.getElementById('listaCategorias');
+        if (listaCategorias) {
+            listaCategorias.addEventListener('click', (e) => {
+                const btn = e.target.closest('.categoria-btn');
+                if (!btn) return;
+                this.categoriaActual = btn.dataset.categoria || 'Todos';
+                listaCategorias.querySelectorAll('.categoria-btn').forEach(b => {
+                    b.classList.toggle('active', b === btn);
+                });
+                this.cargarProductos();
+            });
+        }
+
+        // Scroll horizontal cómodo con rueda del ratón en escritorio
+        document.querySelectorAll('#tienda .categorias-scroll, #tienda .destacados-scroll').forEach(carrusel => {
+            carrusel.addEventListener('wheel', (e) => {
+                if (e.deltaY !== 0 && carrusel.scrollWidth > carrusel.clientWidth) {
+                    e.preventDefault();
+                    carrusel.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+        });
+
+        // Delegación para agregar al carrito desde cuadrícula y destacados
+        const gridProductos = document.getElementById('gridProductos');
+        if (gridProductos) {
+            gridProductos.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-agregar-carrito]');
+                if (btn) this.agregarAlCarrito(btn);
+            });
+        }
+
+        const listaDestacados = document.getElementById('listaDestacados');
+        if (listaDestacados) {
+            listaDestacados.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-agregar-carrito]');
+                if (btn) this.agregarAlCarrito(btn);
+            });
+        }
+
+        const btnAbrirCarrito = document.getElementById('btnAbrirCarrito');
+        if (btnAbrirCarrito) {
+            btnAbrirCarrito.addEventListener('click', () => {
+                this.dibujarCarrito();
+                const offcanvasEl = document.getElementById('offcanvasCarrito');
+                if (offcanvasEl && window.bootstrap) {
+                    bootstrap.Offcanvas.getOrCreateInstance(offcanvasEl).show();
+                }
+            });
+        }
+
+        const listaCarrito = document.getElementById('listaCarrito');
+        if (listaCarrito) {
+            listaCarrito.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-accion]');
+                if (!btn) return;
+                const id = btn.dataset.id;
+                const accion = btn.dataset.accion;
+                if (accion === 'restar') this.quitarDelCarrito(id);
+                if (accion === 'sumar') this.incrementarItemCarrito(id);
+                if (accion === 'eliminar') this.eliminarDelCarrito(id);
+            });
+        }
+
+        const btnVaciarCarrito = document.getElementById('btnVaciarCarrito');
+        if (btnVaciarCarrito) {
+            btnVaciarCarrito.addEventListener('click', () => this.vaciarCarrito());
+        }
+
+        const btnConfirmarPedido = document.getElementById('btnConfirmarPedido');
+        if (btnConfirmarPedido) {
+            btnConfirmarPedido.addEventListener('click', () => this.confirmarPedido());
+        }
     }
 
     // -----------------------------------------------------------------
     // CLIMA (API pública Open-Meteo)
     // -----------------------------------------------------------------
 
-    /**
-     * Consulta el clima actual de Bogotá en Open-Meteo (servicio gratuito, sin
-     * clave) y lo muestra en la tarjeta "Clima Local". Si falla, muestra "Sin conexión".
-     */
     async obtenerClimaDesdeAPI() {
         const url = 'https://api.open-meteo.com/v1/forecast?latitude=4.6097&longitude=-74.0817&current_weather=true';
         try {
@@ -151,12 +223,10 @@ class GestorCafePro {
             if (tempEl) tempEl.innerText = `${clima.temperature}°C`;
             if (vientoEl) vientoEl.innerText = `Vel. ${clima.windspeed} km/h`;
 
-            // El código del clima elige el ícono: 3 o menos = despejado/nubes, 51 o más = lluvia.
             let icono = "🌤️";
             if (clima.weathercode >= 51) icono = "🌧️";
             if (clima.weathercode <= 3) icono = "☀️";
             if (iconoEl) iconoEl.innerText = icono;
-
         } catch (error) {
             console.error("Error conectando a la API:", error);
             const tempEl = document.getElementById('clima-temperatura');
@@ -168,15 +238,6 @@ class GestorCafePro {
     // COMUNICACIÓN CON EL BACKEND (API REST)
     // -----------------------------------------------------------------
 
-    /**
-     * Método central: todas las llamadas al backend pasan por aquí.
-     * Convierte el cuerpo a JSON, envía la petición y lee la respuesta.
-     * Si el servidor está apagado, fetch lanza un error que captura quien llama.
-     *
-     * @param {string} ruta      Ruta del endpoint, por ejemplo '/registros'.
-     * @param {object} opciones  Opciones de fetch (method, body...).
-     * @returns {Promise<{ok:boolean, status:number, datos:object}>}
-     */
     async peticionAPI(ruta, opciones = {}) {
         const config = { headers: { 'Content-Type': 'application/json' }, ...opciones };
         if (config.body && typeof config.body !== 'string') {
@@ -189,7 +250,7 @@ class GestorCafePro {
         try {
             datos = await respuesta.json();
         } catch (e) {
-            // La respuesta no trae JSON: se deja el objeto vacío.
+            // La respuesta no trae JSON
         }
         return { ok: respuesta.ok, status: respuesta.status, datos };
     }
@@ -198,35 +259,46 @@ class GestorCafePro {
     // FECHA, HORA Y FASE LUNAR
     // -----------------------------------------------------------------
 
-    /**
-     * Muestra la fecha corta (ej. "lun, 2 nov") y la hora (ej. "15:24") en la cabecera.
-     * Se ejecuta cada segundo desde init().
-     */
     actualizarReloj() {
         const h = new Date();
+        const horaNum = h.getHours();
+        const hh = horaNum.toString().padStart(2, '0');
+        const mm = h.getMinutes().toString().padStart(2, '0');
+
         const reloj = document.getElementById('reloj');
         const fechaH = document.getElementById('fecha-header');
+        const saludoEl = document.getElementById('header-saludo');
 
-        if (reloj) reloj.innerText = h.getHours().toString().padStart(2, '0') + ":" + h.getMinutes().toString().padStart(2, '0');
+        if (reloj) reloj.innerHTML = `${hh}<span class="reloj-sep">:</span>${mm}`;
 
         const opciones = { weekday: 'short', day: 'numeric', month: 'short' };
         if (fechaH) fechaH.innerText = h.toLocaleDateString('es-CO', opciones).replace('.', '');
+
+        let saludo = 'Buenas noches';
+        let momento = 'noche';
+        if (horaNum >= 5 && horaNum < 12) {
+            saludo = 'Buenos días';
+            momento = 'manana';
+        } else if (horaNum >= 12 && horaNum < 19) {
+            saludo = 'Buenas tardes';
+            momento = 'tarde';
+        }
+
+        if (saludoEl) saludoEl.textContent = saludo;
+        if (document.body && document.body.dataset.momento !== momento) {
+            document.body.dataset.momento = momento;
+        }
     }
 
-    /**
-     * Calcula de forma aproximada la fase lunar de hoy. Cuenta los días
-     * transcurridos desde una luna nueva conocida (7 de enero de 1970) dentro del
-     * ciclo lunar de ~29,5 días. Es una versión simplificada: solo distingue
-     * "Luna Nueva" y "Luna Llena".
-     */
     calcularFaseLunar() {
         const fecha = new Date();
-        const lp = 2551443; // duración del ciclo lunar en segundos
-        const new_moon = new Date(1970, 0, 7, 20, 35, 0); // referencia: una luna nueva
+        const lp = 2551443;
+        const new_moon = new Date(1970, 0, 7, 20, 35, 0);
         const phase = ((fecha.getTime() - new_moon.getTime()) / 1000) % lp;
-        const dia = Math.floor(phase / (24 * 3600)) + 1; // día actual dentro del ciclo (1 a 30)
+        const dia = Math.floor(phase / (24 * 3600)) + 1;
 
-        let nom = "Luna Nueva"; let ico = "🌑";
+        let nom = "Luna Nueva";
+        let ico = "🌑";
         if (dia >= 8 && dia < 16) { nom = "Luna Llena"; ico = "🌕"; }
 
         const iconoLuna = document.getElementById('lunaIcono');
@@ -236,12 +308,6 @@ class GestorCafePro {
         if (nombreLuna) nombreLuna.innerText = nom;
     }
 
-    /**
-     * MySQL entrega la fecha como "2026-11-01"; aquí se muestra como "01/11/2026".
-     *
-     * @param {string} fecha  Fecha en formato AAAA-MM-DD.
-     * @returns {string}      Fecha en formato DD/MM/AAAA.
-     */
     formatearFecha(fecha) {
         const [anio, mes, dia] = String(fecha).split('-');
         return dia ? `${dia}/${mes}/${anio}` : fecha;
@@ -251,10 +317,6 @@ class GestorCafePro {
     // SESIÓN Y AUTENTICACIÓN
     // -----------------------------------------------------------------
 
-    /**
-     * Guarda en el navegador solo lo mínimo para recordar quién es el usuario
-     * (id, finca y nombre). La contraseña y los registros NUNCA se guardan aquí.
-     */
     guardarSesion() {
         try {
             const { id, finca, agricultor } = this.userData;
@@ -264,22 +326,11 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * Muestra un mensaje de error debajo del formulario de ingreso.
-     * Para borrar el mensaje se le pasa un texto vacío.
-     *
-     * @param {string} msg  Mensaje a mostrar.
-     */
     mostrarError(msg) {
         const el = document.getElementById('auth-error');
         if (el) el.textContent = msg;
     }
 
-    /**
-     * Al abrir la página, restaura la sesión si el usuario ya había ingresado
-     * en esta pestaña del navegador. Si los datos guardados son inválidos o de
-     * una versión antigua (sin id), se descartan.
-     */
     verificarSesion() {
         try {
             const guardado = localStorage.getItem('cafeProUser');
@@ -304,21 +355,19 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * Oculta la pantalla de ingreso y muestra la aplicación con los datos del
-     * usuario y sus registros de cosecha.
-     */
     mostrarApp() {
         this.aplicarDatosUsuario();
         const auth = document.getElementById('auth-screen');
         if (auth) { auth.classList.remove('d-flex'); auth.classList.add('d-none'); }
         this.actualizarInterfazFinanciera();
         this.cargarRegistros();
+        this.actualizarBadgeCarrito();
+        requestAnimationFrame(() => {
+            const activa = document.querySelector('.nav-btn.nav-active');
+            this.moverIndicadorNav(activa ? activa.getAttribute('data-tab') : 'inicio');
+        });
     }
 
-    /**
-     * Escribe el nombre de la finca y del agricultor en la cabecera.
-     */
     aplicarDatosUsuario() {
         const f = document.getElementById('header-finca');
         const p = document.getElementById('header-propietario');
@@ -326,17 +375,8 @@ class GestorCafePro {
         if (p) p.textContent = this.userData.agricultor || 'Propietario';
     }
 
-    /**
-     * Procesa el formulario de ingreso. Un solo botón sirve para entrar o para
-     * crear la cuenta:
-     *   1. Se intenta el LOGIN.
-     *   2. Si responde 401 (no coincide), se intenta CREAR la cuenta.
-     *   3. Si al crear responde 409, el cafetal ya existía: la contraseña era incorrecta.
-     *
-     * @param {Event} e  Evento "submit" del formulario.
-     */
     async completarRegistro(e) {
-        e.preventDefault(); // evita que el formulario recargue la página
+        e.preventDefault();
         this.mostrarError('');
 
         const agricultor = document.getElementById('reg-agricultor').value.trim();
@@ -352,8 +392,6 @@ class GestorCafePro {
             return;
         }
 
-        // Mientras se espera al servidor, el botón se desactiva y cambia su texto
-        // para evitar que el usuario lo presione varias veces.
         const boton = e.submitter;
         const textoOriginal = boton ? boton.textContent : '';
         if (boton) {
@@ -364,7 +402,6 @@ class GestorCafePro {
         try {
             let usuario;
 
-            // Paso 1: intentar ingresar.
             let resp = await this.peticionAPI('/usuarios/login', {
                 method: 'POST',
                 body: { nombre_cafetal: finca, password: clave }
@@ -373,7 +410,6 @@ class GestorCafePro {
             if (resp.ok) {
                 usuario = resp.datos.usuario;
             } else if (resp.status === 401) {
-                // Paso 2: no pudo ingresar; se intenta crear la cuenta.
                 resp = await this.peticionAPI('/usuarios', {
                     method: 'POST',
                     body: { nombre_agricultor: agricultor, nombre_cafetal: finca, password: clave }
@@ -382,7 +418,6 @@ class GestorCafePro {
                 if (resp.ok) {
                     usuario = resp.datos.usuario;
                 } else if (resp.status === 409) {
-                    // Paso 3: el cafetal ya existe, así que la contraseña no coincide.
                     this.mostrarError('Cafetal o contraseña incorrectos.');
                     return;
                 } else {
@@ -394,7 +429,6 @@ class GestorCafePro {
                 return;
             }
 
-            // Ingreso exitoso: se guardan los datos y se muestra la aplicación.
             this.userData = {
                 id: usuario.id,
                 finca: usuario.nombre_cafetal,
@@ -405,12 +439,10 @@ class GestorCafePro {
             sessionStorage.setItem('cafeProActiva', '1');
             document.getElementById('form-registro-inicial').reset();
             this.mostrarApp();
-
         } catch (error) {
             console.error('Error de conexión con el backend:', error);
             this.mostrarError('No se pudo conectar con el servidor. Espera unos segundos e inténtalo de nuevo (puede estar despertando).');
         } finally {
-            // "finally" se ejecuta siempre: se restaura el botón haya salido bien o mal.
             if (boton) {
                 boton.disabled = false;
                 boton.textContent = textoOriginal;
@@ -418,18 +450,20 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * Cierra la sesión (previa confirmación): borra los datos del navegador,
-     * limpia la pantalla y vuelve a mostrar el formulario de ingreso.
-     * Los datos reales siguen guardados en MySQL.
-     */
     cerrarSesion() {
         if (!confirm(`¿Deseas salir del cafetal ${this.userData.finca || ''}?`)) return;
 
         sessionStorage.removeItem('cafeProActiva');
         localStorage.removeItem('cafeProUser');
         this.userData = { id: null, finca: "", agricultor: "", registros: [] };
+        this.categoriaActual = 'Todos';
+        this.categoriasCargadas = false;
+
+        const inputBusqueda = document.getElementById('busquedaTienda');
+        if (inputBusqueda) inputBusqueda.value = '';
+
         this.actualizarInterfazFinanciera();
+        this.actualizarBadgeCarrito();
 
         const auth = document.getElementById('auth-screen');
         if (auth) { auth.classList.remove('d-none'); auth.classList.add('d-flex'); }
@@ -439,13 +473,9 @@ class GestorCafePro {
     }
 
     // -----------------------------------------------------------------
-    // FINANZAS: REGISTROS DE COSECHA (CRUD contra la API)
+    // FINANZAS: REGISTROS DE COSECHA
     // -----------------------------------------------------------------
 
-    /**
-     * LEER: pide al backend los registros del usuario (GET /api/registros?usuario_id=...)
-     * y actualiza el historial y el balance en pantalla.
-     */
     async cargarRegistros() {
         if (!this.userData.id) return;
 
@@ -453,8 +483,6 @@ class GestorCafePro {
             const resp = await this.peticionAPI(`/registros?usuario_id=${this.userData.id}`);
             if (!resp.ok) throw new Error(resp.datos.mensaje || 'Error al cargar los registros');
 
-            // Se convierten los nombres de las columnas de MySQL (con guion bajo)
-            // a los nombres que usa la interfaz.
             this.userData.registros = resp.datos.map(r => ({
                 id: r.id,
                 fecha: this.formatearFecha(r.fecha),
@@ -473,14 +501,6 @@ class GestorCafePro {
         this.actualizarInterfazFinanciera();
     }
 
-    /**
-     * CREAR / ACTUALIZAR: guarda un nuevo registro de cosecha (POST /api/registros)
-     * o actualiza uno existente (PUT /api/registros/:id).
-     * El precio de venta es POR KILO; si el usuario no lo escribe, se calcula
-     * dividiendo el precio de la carga entre sus 125 kg. La ganancia la calcula el servidor.
-     *
-     * @param {Event} e  Evento "submit" del formulario de finanzas.
-     */
     async registrarFinanzas(e) {
         e.preventDefault();
 
@@ -496,7 +516,6 @@ class GestorCafePro {
         const boton = e.submitter;
         if (boton) boton.disabled = true;
 
-        // Detectar si estamos editando un registro existente
         const editando = boton && boton.dataset.editando === 'true';
         const registroId = this.registroEditando?.id;
 
@@ -511,13 +530,11 @@ class GestorCafePro {
         try {
             let resp;
             if (editando && registroId) {
-                // ACTUALIZAR: PUT /api/registros/:id
                 resp = await this.peticionAPI(`/registros/${registroId}`, {
                     method: 'PUT',
                     body: datosRegistro
                 });
             } else {
-                // CREAR: POST /api/registros
                 resp = await this.peticionAPI('/registros', {
                     method: 'POST',
                     body: datosRegistro
@@ -529,10 +546,9 @@ class GestorCafePro {
                 return;
             }
 
-            await this.cargarRegistros(); // se vuelve a leer la lista para incluir el nuevo/actualizado registro
+            await this.cargarRegistros();
             document.getElementById('form-finanzas').reset();
 
-            // Restaurar el botón a su estado original
             if (boton) {
                 boton.textContent = 'Guardar Registro Real';
                 delete boton.dataset.editando;
@@ -548,11 +564,6 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * ELIMINAR: borra un registro (DELETE /api/registros/:id), previa confirmación.
-     *
-     * @param {string|number} id  Identificador del registro a eliminar.
-     */
     async eliminarRegistro(id) {
         if (!confirm('¿Eliminar este registro? Esta acción no se puede deshacer.')) return;
 
@@ -569,22 +580,12 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * EDITAR REGISTRO: Carga los datos del registro en el formulario de finanzas
-     * y cambia a la pestaña de Finanzas para que el usuario pueda modificarlos.
-     * Usa una bandera temporal para saber que se está editando.
-     *
-     * @param {string|number} id  Identificador del registro a editar.
-     */
     async editarRegistro(id) {
         try {
-            // Buscar el registro en la lista local primero (más rápido)
             const registro = this.userData.registros.find(r => r.id == id);
             if (!registro) {
-                // Si no está en la caché local, pedirlo a la API
                 const resp = await this.peticionAPI(`/registros/${id}`);
                 if (!resp.ok) throw new Error('Registro no encontrado');
-                // Convertir a formato frontend
                 const r = resp.datos;
                 this.registroEditando = {
                     id: r.id,
@@ -598,32 +599,24 @@ class GestorCafePro {
                 this.registroEditando = { ...registro };
             }
 
-            // Llenar el formulario
             document.getElementById('kilos-seco').value = this.registroEditando.kilosSeco;
             document.getElementById('kilos-cereza').value = this.registroEditando.kilosCereza;
             document.getElementById('precio-venta-manual').value = this.registroEditando.precioVenta;
             document.getElementById('egresos-produccion').value = this.registroEditando.egresos;
 
-            // Cambiar el texto del botón para indicar que se está editando
             const btnSubmit = document.querySelector('#form-finanzas button[type="submit"]');
             if (btnSubmit) {
                 btnSubmit.textContent = 'Actualizar Registro';
                 btnSubmit.dataset.editando = 'true';
             }
 
-            // Cambiar a la pestaña de Finanzas
             this.cambiarTab('calculadora');
-
         } catch (error) {
             console.error('Error al cargar el registro para editar:', error);
             alert('No se pudo cargar el registro para editar.');
         }
     }
 
-    /**
-     * ACTUALIZAR REGISTRO: Envía los cambios al backend (PUT /api/registros/:id)
-     * Se llama desde registrarFinanzas cuando detecta que se está editando.
-     */
     async actualizarRegistro(id, datos) {
         try {
             const resp = await this.peticionAPI(`/registros/${id}`, {
@@ -635,7 +628,6 @@ class GestorCafePro {
                 alert(resp.datos.mensaje || 'No se pudo actualizar el registro.');
                 return false;
             }
-
             return true;
         } catch (error) {
             console.error('Error al actualizar el registro:', error);
@@ -644,12 +636,6 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * ACTUALIZAR CUENTA: Guarda los cambios del usuario (PUT /api/usuarios/:id).
-     * Permite actualizar: nombre_agricultor, nombre_cafetal, y opcionalmente la contraseña.
-     *
-     * @param {Event} e  Evento "submit" del formulario de cuenta.
-     */
     async actualizarCuenta(e) {
         e.preventDefault();
 
@@ -667,7 +653,6 @@ class GestorCafePro {
             return;
         }
 
-        // Validar contraseña nueva si se intenta cambiar
         if (passwordNueva || passwordConfirmar || passwordActual) {
             if (!passwordActual) {
                 if (errorEl) errorEl.textContent = 'Debes escribir tu contraseña actual para cambiarla.';
@@ -695,14 +680,11 @@ class GestorCafePro {
                 nombre_agricultor: nuevoAgricultor,
                 nombre_cafetal: nuevoCafetal
             };
-            // Solo enviamos password si el usuario quiere cambiarla
-            if (passwordNueva) {
-                body.password = passwordNueva;
-            }
+            if (passwordNueva) body.password = passwordNueva;
 
             const resp = await this.peticionAPI(`/usuarios/${this.userData.id}`, {
                 method: 'PUT',
-                body: body
+                body
             });
 
             if (!resp.ok) {
@@ -710,13 +692,11 @@ class GestorCafePro {
                 return;
             }
 
-            // Actualizar datos en memoria y localStorage
             this.userData.agricultor = resp.datos.usuario.nombre_agricultor;
             this.userData.finca = resp.datos.usuario.nombre_cafetal;
             this.guardarSesion();
             this.aplicarDatosUsuario();
 
-            // Limpiar campos de contraseña
             document.getElementById('cuenta-password-actual').value = '';
             document.getElementById('cuenta-password-nueva').value = '';
             document.getElementById('cuenta-password-confirmar').value = '';
@@ -733,10 +713,6 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * ELIMINAR CUENTA: Borra el usuario y todos sus registros (DELETE /api/usuarios/:id).
-     * Pide doble confirmación por ser una acción irreversible.
-     */
     async eliminarCuenta() {
         const confirm1 = confirm('⚠️ ADVERTENCIA: Esto eliminará tu cuenta y TODOS tus registros de cosecha permanentemente.\n\n¿Estás completamente seguro?');
         if (!confirm1) return;
@@ -761,7 +737,7 @@ class GestorCafePro {
             }
 
             alert('Tu cuenta ha sido eliminada permanentemente.');
-            this.cerrarSesion(); // Limpia todo y vuelve a la pantalla de ingreso
+            this.cerrarSesion();
         } catch (error) {
             console.error('Error al eliminar la cuenta:', error);
             alert('No se pudo conectar con el servidor.');
@@ -773,14 +749,10 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * Dibuja el balance de temporada (suma de las ganancias) y la lista de
-     * registros en la pantalla de Finanzas.
-     */
     actualizarInterfazFinanciera() {
         if (!this.userData.registros) return;
 
-        const total = this.userData.registros.reduce((acc, curr) => acc + (curr.ganancia || 0), 0);
+        const total = this.userData.registros.reduce((acc, curr) => acc + (Number(curr.ganancia) || 0), 0);
         const totalDisplay = document.getElementById('ganancia-total-display');
         if (totalDisplay) totalDisplay.innerText = "$" + total.toLocaleString('es-CO');
 
@@ -789,12 +761,10 @@ class GestorCafePro {
 
         list.innerHTML = '<h3 class="h6 fw-bold text-uppercase text-muted px-2 mt-3">Historial Detallado de Ganancias</h3>';
 
-        // La API ya entrega los registros del más reciente al más antiguo.
         this.userData.registros.forEach(r => {
             const item = document.createElement('div');
             item.className = "card shadow-sm border-0 p-3 small mb-2";
 
-            // Verde si hubo ganancia, rojo si hubo pérdida.
             const colorGanancia = r.ganancia >= 0 ? 'text-success' : 'text-danger';
             const textoCereza = r.kilosCereza > 0 ? ` | ${r.kilosCereza} Kg (Cereza)` : '';
 
@@ -802,7 +772,7 @@ class GestorCafePro {
                 <div class="d-flex justify-content-between align-items-center border-bottom pb-1">
                     <p class="fw-bold text-dark mb-0">${r.fecha}</p>
                     <div class="d-flex align-items-center gap-2">
-                        <p class="${colorGanancia} fw-bold mb-0">$${(r.ganancia || 0).toLocaleString('es-CO')}</p>
+                        <p class="${colorGanancia} fw-bold mb-0">$${(Number(r.ganancia) || 0).toLocaleString('es-CO')}</p>
                         <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 texto-2xs" data-editar="${r.id}" aria-label="Editar registro del ${r.fecha}">📝</button>
                         <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 texto-2xs" data-eliminar="${r.id}" aria-label="Eliminar registro del ${r.fecha}">🗑️</button>
                     </div>
@@ -813,11 +783,11 @@ class GestorCafePro {
                 </div>
                 <div class="d-flex justify-content-between text-muted text-uppercase texto-3xs">
                     <span>Precio de venta (por kilo):</span>
-                    <span class="fw-bold text-dark">$${(r.precioVenta || 0).toLocaleString('es-CO')}</span>
+                    <span class="fw-bold text-dark">$${(Number(r.precioVenta) || 0).toLocaleString('es-CO')}</span>
                 </div>
                 <div class="d-flex justify-content-between text-muted text-uppercase texto-3xs">
                     <span>Egresos:</span>
-                    <span class="fw-bold text-danger">-$${(r.egresos || 0).toLocaleString('es-CO')}</span>
+                    <span class="fw-bold text-danger">-$${(Number(r.egresos) || 0).toLocaleString('es-CO')}</span>
                 </div>
             `;
             list.appendChild(item);
@@ -828,43 +798,78 @@ class GestorCafePro {
     // NAVEGACIÓN ENTRE PANTALLAS
     // -----------------------------------------------------------------
 
-    /**
-     * Muestra una pantalla (Inicio, Finanzas o Noticias) y oculta las demás.
-     * También marca como activo el botón correspondiente de la barra inferior.
-     *
-     * @param {string} id  Identificador de la pantalla: 'inicio', 'calculadora' o 'noticias'.
-     */
     cambiarTab(id) {
-        // 1. Se ocultan todas las pantallas.
         document.querySelectorAll('.tab-content').forEach(t => {
             t.classList.remove('active', 'd-flex');
             t.classList.add('d-none');
         });
 
-        // 2. Se muestra solo la pantalla elegida.
         const pantallaActiva = document.getElementById(id);
         if (pantallaActiva) {
             pantallaActiva.classList.remove('d-none');
             pantallaActiva.classList.add('active', 'd-flex');
         }
 
-        // 3. Se resalta el botón de la barra inferior que corresponde.
         document.querySelectorAll('.nav-btn').forEach(btn => {
-            btn.classList.remove('nav-active');
-            if (btn.getAttribute('data-tab') === id) {
-                btn.classList.add('nav-active');
-            }
+            const esActiva = btn.getAttribute('data-tab') === id;
+            btn.classList.toggle('nav-active', esActiva);
+            if (esActiva) btn.setAttribute('aria-current', 'page');
+            else btn.removeAttribute('aria-current');
         });
 
-        // 4. Acciones específicas al cambiar de pestaña
+        this.moverIndicadorNav(id);
+        this.actualizarCabeceraSeccion(id, true);
+
         if (id === 'cuenta') {
             this.cargarDatosCuenta();
         }
+        if (id === 'tienda') {
+            this.abrirTienda();
+        }
     }
 
-    /**
-     * Carga los datos del usuario actual en el formulario de "Mi Cuenta".
-     */
+    moverIndicadorNav(tabId) {
+        const indicator = document.getElementById('nav-indicator');
+        const navInner = indicator ? indicator.parentElement : null;
+        if (!indicator || !navInner) return;
+
+        const btn = navInner.querySelector(`.nav-btn[data-tab="${tabId}"]`) || navInner.querySelector('.nav-btn.nav-active');
+        if (!btn || btn.offsetWidth === 0) return;
+
+        indicator.style.width = `${btn.offsetWidth}px`;
+        indicator.style.transform = `translateX(${btn.offsetLeft}px)`;
+        indicator.style.opacity = '1';
+    }
+
+    actualizarCabeceraSeccion(tabId, animar = true) {
+        const info = {
+            inicio: { icono: '🏠', texto: 'Inicio · Panel principal' },
+            calculadora: { icono: '📊', texto: 'Finanzas · Balance de cosecha' },
+            noticias: { icono: '📰', texto: 'Noticias · Actualidad del agro' },
+            tienda: { icono: '🛒', texto: 'Tienda · Insumos agrícolas' },
+            cuenta: { icono: '👤', texto: 'Cuenta · Perfil y seguridad' }
+        }[tabId] || { icono: '☕', texto: 'CaféPro' };
+
+        const iconoEl = document.getElementById('header-seccion-icono');
+        const textoEl = document.getElementById('header-seccion-texto');
+        const pillEl = iconoEl ? iconoEl.closest('.app-header__seccion') : null;
+        const shimmerEl = document.querySelector('.app-header__shimmer');
+
+        if (iconoEl) iconoEl.textContent = info.icono;
+        if (textoEl) textoEl.textContent = info.texto;
+
+        if (animar && pillEl) {
+            pillEl.classList.remove('seccion-cambio');
+            void pillEl.offsetWidth;
+            pillEl.classList.add('seccion-cambio');
+        }
+        if (animar && shimmerEl) {
+            shimmerEl.classList.remove('pulse');
+            void shimmerEl.offsetWidth;
+            shimmerEl.classList.add('pulse');
+        }
+    }
+
     cargarDatosCuenta() {
         document.getElementById('cuenta-agricultor').value = this.userData.agricultor || '';
         document.getElementById('cuenta-cafetal').value = this.userData.finca || '';
@@ -879,10 +884,6 @@ class GestorCafePro {
     // CALENDARIO AGRÍCOLA
     // -----------------------------------------------------------------
 
-    /**
-     * Abre o cierra el calendario. Al abrirlo lo dibuja con el mes actual
-     * y gira la flecha del botón.
-     */
     toggleCalendar() {
         const content = document.getElementById('cal-content');
         const icon = document.getElementById('cal-icon');
@@ -893,7 +894,7 @@ class GestorCafePro {
         if (content.classList.contains('d-none')) {
             content.classList.remove('d-none');
             icon.classList.add('rotar-180');
-            btn.setAttribute('aria-expanded', 'true'); // informa a lectores de pantalla que está abierto
+            btn.setAttribute('aria-expanded', 'true');
             this.renderCalendar();
         } else {
             content.classList.add('d-none');
@@ -902,17 +903,12 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * Dibuja los días del mes actual y resalta el día de hoy.
-     * La semana empieza en lunes, por eso se calcula cuántos espacios en blanco
-     * hay antes del día 1.
-     */
     renderCalendar() {
         const today = new Date();
         const year = today.getFullYear();
         const month = today.getMonth();
-        const firstDay = new Date(year, month, 1).getDay();           // día de la semana del 1 (0 = domingo)
-        const daysInMonth = new Date(year, month + 1, 0).getDate();   // cuántos días tiene el mes
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
 
         const monthNames = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
         const calMesActual = document.getElementById('cal-mes-actual');
@@ -923,13 +919,11 @@ class GestorCafePro {
 
         calDias.innerHTML = '';
 
-        // Espacios vacíos antes del día 1 (con la semana empezando en lunes).
         let offset = firstDay === 0 ? 6 : firstDay - 1;
         for (let i = 0; i < offset; i++) {
             calDias.innerHTML += '<div class="cal-col"></div>';
         }
 
-        // Un cuadro por cada día; el de hoy va resaltado en amarillo.
         for (let i = 1; i <= daysInMonth; i++) {
             if (i === today.getDate()) {
                 calDias.innerHTML += `<div class="cal-col mb-2"><div class="cal-dia bg-warning text-white rounded d-flex align-items-center justify-content-center mx-auto fw-bold shadow-sm">${i}</div></div>`;
@@ -943,19 +937,12 @@ class GestorCafePro {
     // PRECIO DEL CAFÉ
     // -----------------------------------------------------------------
 
-    /**
-     * Pide al backend el precio estimado de la carga (GET /api/precio) y lo
-     * muestra en la tarjeta de precio, junto con la fuente de los datos
-     * (bolsa de Nueva York, TRM y hora). Si el servidor no responde, muestra
-     * el último precio conocido para que la pantalla nunca quede vacía.
-     */
     async cargarPrecioReal() {
         const precioDisp = document.getElementById('precioDisplay');
         const aviso = document.getElementById('precioAviso');
         const icon = document.getElementById('syncIcon');
         if (!precioDisp) return;
 
-        // Mientras consulta: ícono girando y mensaje de espera.
         if (icon) icon.classList.add('girando');
         if (aviso) aviso.textContent = 'Consultando el mercado... (la primera vez puede tardar hasta 1 minuto)';
         if (!this.precioCargado) precioDisp.textContent = 'Cargando...';
@@ -966,14 +953,11 @@ class GestorCafePro {
             const d = await respuesta.json();
             if (!d || typeof d.precioCarga !== 'number') throw new Error('Respuesta sin precio válido');
 
-            // 1. Se guarda el precio: también se usa como valor por defecto en Finanzas.
             this.precioReferenciaHoy = d.precioCarga;
             this.precioCargado = true;
 
-            // 2. Precio grande en pantalla, con formato colombiano (puntos de miles).
             precioDisp.textContent = '$' + d.precioCarga.toLocaleString('es-CO');
 
-            // 3. Línea pequeña con el origen de los datos.
             let texto;
             if (d.detalle && d.detalle.bolsa && d.detalle.trm) {
                 const bolsa = d.detalle.bolsa.centavosPorLibra.toLocaleString('es-CO');
@@ -989,7 +973,6 @@ class GestorCafePro {
                 texto = d.aviso || 'Valor estimado a partir de la bolsa de Nueva York y la TRM.';
             }
             if (aviso) aviso.textContent = texto;
-
         } catch (error) {
             console.error('No se pudo obtener el precio real:', error);
             precioDisp.textContent = '$' + this.precioReferenciaHoy.toLocaleString('es-CO');
@@ -999,27 +982,14 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * Lo ejecutan init() y el botón de las flechas circulares. El backend
-     * guarda la respuesta 15 minutos, así que presionar el botón varias veces
-     * no sobrecarga las APIs externas.
-     */
     actualizarPrecioRealTime() {
         return this.cargarPrecioReal();
     }
 
     // -----------------------------------------------------------------
-    // NOTICIAS
+    // UTILIDADES DE SEGURIDAD Y FORMATO
     // -----------------------------------------------------------------
 
-    /**
-     * Convierte un texto externo en texto seguro para insertarlo con innerHTML.
-     * Los titulares vienen de internet (RSS de terceros): si trajeran etiquetas
-     * HTML o código, no deben ejecutarse en la página.
-     *
-     * @param {*} texto  Texto a limpiar.
-     * @returns {string} Texto con los caracteres especiales convertidos.
-     */
     escaparHTML(texto) {
         return String(texto ?? '')
             .replace(/&/g, '&amp;')
@@ -1029,13 +999,6 @@ class GestorCafePro {
             .replace(/'/g, '&#39;');
     }
 
-    /**
-     * Valida un enlace: solo permite http o https. Bloquea direcciones peligrosas
-     * como "javascript:" y devuelve "#" cuando el enlace no es válido.
-     *
-     * @param {string} url  Enlace de la noticia.
-     * @returns {string}    Enlace seguro listo para usar en un atributo href.
-     */
     enlaceSeguro(url) {
         try {
             const u = new URL(url);
@@ -1045,11 +1008,16 @@ class GestorCafePro {
         }
     }
 
-    /**
-     * Pide las noticias al backend (GET /api/noticias) y las dibuja como
-     * tarjetas en la pantalla de Noticias. Si no hay noticias o falla la
-     * consulta, muestra un mensaje explicativo.
-     */
+    formatearCOP(num) {
+        const n = Number(num);
+        if (!Number.isFinite(n)) return '$0';
+        return '$' + n.toLocaleString('es-CO');
+    }
+
+    // -----------------------------------------------------------------
+    // NOTICIAS
+    // -----------------------------------------------------------------
+
     async cargarNoticias() {
         const contenedor = document.getElementById('contenedor-noticias');
         if (!contenedor) return;
@@ -1080,9 +1048,597 @@ class GestorCafePro {
             contenedor.innerHTML = '<p class="text-center text-muted my-4">No se pudieron sincronizar las noticias en vivo.</p>';
         }
     }
+
+    // -----------------------------------------------------------------
+    // TIENDA: COMPRA DE INSUMOS PARA LA FINCA
+    // -----------------------------------------------------------------
+
+    abrirTienda() {
+        this.mostrarVistaTienda('catalogo');
+        this.actualizarBadgeCarrito();
+        if (!this.categoriasCargadas) {
+            this.cargarCategorias();
+        }
+        this.cargarProductos();
+    }
+
+    mostrarVistaTienda(vista) {
+        const vistaCatalogo = document.getElementById('vistaCatalogoTienda');
+        const contenedorPedidos = document.getElementById('contenedorPedidos');
+        const btnCatalogo = document.getElementById('btnVerCatalogo');
+        const btnPedidos = document.getElementById('btnVerMisPedidos');
+
+        const esPedidos = vista === 'pedidos';
+
+        if (vistaCatalogo) vistaCatalogo.classList.toggle('d-none', esPedidos);
+        if (contenedorPedidos) contenedorPedidos.classList.toggle('d-none', !esPedidos);
+
+        if (btnCatalogo) {
+            btnCatalogo.classList.toggle('btn-accion', !esPedidos);
+            btnCatalogo.classList.toggle('btn-outline-secondary', esPedidos);
+        }
+        if (btnPedidos) {
+            btnPedidos.classList.toggle('btn-accion', esPedidos);
+            btnPedidos.classList.toggle('btn-outline-secondary', !esPedidos);
+        }
+
+        if (esPedidos) {
+            this.cargarPedidosUsuario();
+        }
+    }
+
+    async cargarCategorias() {
+        const listaCategorias = document.getElementById('listaCategorias');
+        if (!listaCategorias) return;
+
+        try {
+            const resp = await this.peticionAPI('/tienda/categorias');
+            if (!resp.ok) throw new Error(resp.datos.mensaje || 'Error al cargar categorías');
+
+            const crudas = Array.isArray(resp.datos)
+                ? resp.datos
+                : (Array.isArray(resp.datos?.categorias) ? resp.datos.categorias : []);
+
+            const unicas = [];
+            crudas.forEach(c => {
+                const nombre = String(typeof c === 'string' ? c : (c?.categoria || '')).trim();
+                if (nombre && nombre.toLowerCase() !== 'todos' && !unicas.includes(nombre)) {
+                    unicas.push(nombre);
+                }
+            });
+
+            const categoriasFinales = ['Todos', ...unicas];
+            listaCategorias.innerHTML = categoriasFinales.map(cat => {
+                const activa = cat === this.categoriaActual ? ' active' : '';
+                const catSegura = this.escaparHTML(cat);
+                return `<button type="button" class="categoria-btn${activa}" data-categoria="${catSegura}">${catSegura}</button>`;
+            }).join('');
+
+            this.categoriasCargadas = true;
+        } catch (error) {
+            console.error('Error al cargar categorías:', error);
+            this.categoriasCargadas = false;
+        }
+    }
+
+    async cargarProductos(e) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+
+        const grid = document.getElementById('gridProductos');
+        if (!grid) return;
+
+        const query = document.getElementById('busquedaTienda')?.value.trim() || '';
+        const params = new URLSearchParams();
+        if (this.categoriaActual && this.categoriaActual !== 'Todos') {
+            params.set('categoria', this.categoriaActual);
+        }
+        if (query) {
+            params.set('q', query);
+        }
+        const qs = params.toString();
+        const ruta = qs ? `/tienda/productos?${qs}` : '/tienda/productos';
+
+        grid.innerHTML = '<p class="grid-mensaje text-center text-muted my-4 mb-0">Cargando productos...</p>';
+
+        try {
+            const resp = await this.peticionAPI(ruta);
+            if (!resp.ok) throw new Error(resp.datos.mensaje || 'Error al cargar productos');
+
+            const productos = Array.isArray(resp.datos)
+                ? resp.datos
+                : (Array.isArray(resp.datos?.productos) ? resp.datos.productos : []);
+
+            this.mostrarProductos(productos);
+            this.actualizarFranjaDestacados(productos, query);
+        } catch (error) {
+            console.error('Error al cargar productos:', error);
+            grid.innerHTML = '<p class="grid-mensaje text-center text-danger my-4 mb-0">No se pudieron cargar los productos. Verifica que el servidor esté encendido.</p>';
+            const franja = document.getElementById('franjaDestacados');
+            if (franja) franja.classList.add('d-none');
+        }
+    }
+
+    mostrarProductos(productos) {
+        const grid = document.getElementById('gridProductos');
+        if (!grid) return;
+
+        if (!Array.isArray(productos) || productos.length === 0) {
+            grid.innerHTML = '<p class="grid-mensaje text-center text-muted my-4 mb-0">No hay productos con esos filtros.</p>';
+            return;
+        }
+
+        grid.innerHTML = productos.map(producto => {
+            const nombreRaw = String(producto.nombre ?? '');
+            const presRaw = String(producto.presentacion ?? '');
+            const catRaw = String(producto.categoria ?? '');
+            const precioNum = Number(producto.precio_cop) || 0;
+            const stockNum = Number(producto.stock_actual) || 0;
+
+            const nombreCorto = nombreRaw.length > 36 ? nombreRaw.slice(0, 36) + '...' : nombreRaw;
+            const presCorta = presRaw.length > 26 ? presRaw.slice(0, 26) + '...' : presRaw;
+            const sinStock = stockNum <= 0;
+
+            return `
+                <article class="producto-card card shadow-sm border-0 h-100">
+                    <div class="card-body d-flex flex-column">
+                        <div class="mb-2">
+                            <span class="badge bg-light text-cafe-oscuro border texto-2xs fw-bold text-uppercase">
+                                ${this.escaparHTML(catRaw)}
+                            </span>
+                        </div>
+                        <h5 class="card-title fw-bold text-dark mb-1" title="${this.escaparHTML(nombreRaw)}">
+                            ${this.escaparHTML(nombreCorto)}
+                        </h5>
+                        <p class="card-text text-muted mb-3" title="${this.escaparHTML(presRaw)}">
+                            ${this.escaparHTML(presCorta)}
+                        </p>
+                        <div class="mt-auto">
+                            <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-1 mb-2">
+                                <span class="fw-bold text-cafe-oscuro">${this.formatearCOP(precioNum)}</span>
+                                <span class="texto-2xs ${sinStock ? 'text-danger fw-bold' : 'text-muted'}">
+                                    ${sinStock ? 'Sin stock' : `Stock: ${stockNum}`}
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-accion btn-sm w-100 py-2"
+                                data-agregar-carrito="1"
+                                data-id="${Number(producto.id)}"
+                                data-nombre="${this.escaparHTML(nombreRaw)}"
+                                data-precio="${precioNum}"
+                                data-stock="${stockNum}"
+                                ${sinStock ? 'disabled' : ''}>
+                                ${sinStock ? 'Agotado' : 'Agregar al carrito'}
+                            </button>
+                        </div>
+                    </div>
+                </article>`;
+        }).join('');
+    }
+
+    actualizarFranjaDestacados(productos, query = '') {
+        const franja = document.getElementById('franjaDestacados');
+        const contenedor = document.getElementById('listaDestacados');
+        if (!franja || !contenedor) return;
+
+        if (query || (this.categoriaActual && this.categoriaActual !== 'Todos')) {
+            franja.classList.add('d-none');
+            return;
+        }
+
+        const destacados = Array.isArray(productos)
+            ? productos.filter(p => Number(p.stock_actual) > 0).slice(0, 5)
+            : [];
+
+        if (destacados.length === 0) {
+            franja.classList.add('d-none');
+            return;
+        }
+
+        franja.classList.remove('d-none');
+        contenedor.innerHTML = destacados.map(producto => {
+            const nombreRaw = String(producto.nombre ?? '');
+            const catRaw = String(producto.categoria ?? '');
+            const precioNum = Number(producto.precio_cop) || 0;
+            const stockNum = Number(producto.stock_actual) || 0;
+            const nombreCorto = nombreRaw.length > 24 ? nombreRaw.slice(0, 24) + '...' : nombreRaw;
+
+            return `
+                <div class="producto-destacado card shadow-sm border">
+                    <div class="card-body p-2 d-flex flex-column">
+                        <span class="badge bg-light text-cafe-oscuro border texto-3xs fw-bold text-uppercase align-self-start mb-1">
+                            ${this.escaparHTML(catRaw)}
+                        </span>
+                        <h6 class="fw-bold text-dark small mb-1" title="${this.escaparHTML(nombreRaw)}">
+                            ${this.escaparHTML(nombreCorto)}
+                        </h6>
+                        <p class="fw-bold text-cafe-oscuro small mb-0">${this.formatearCOP(precioNum)}</p>
+                        <small class="text-success texto-3xs mb-2">Stock: ${stockNum}</small>
+                        <button
+                            type="button"
+                            class="btn btn-accion btn-sm w-100 py-1 mt-auto"
+                            data-agregar-carrito="1"
+                            data-id="${Number(producto.id)}"
+                            data-nombre="${this.escaparHTML(nombreRaw)}"
+                            data-precio="${precioNum}"
+                            data-stock="${stockNum}">
+                            Agregar
+                        </button>
+                    </div>
+                </div>`;
+        }).join('');
+    }
+
+    // -----------------------------------------------------------------
+    // CARRITO DE COMPRAS (localStorage por usuario)
+    // -----------------------------------------------------------------
+
+    claveCarrito() {
+        return this.userData.id ? `carritoTienda_${this.userData.id}` : 'carritoTienda_anon';
+    }
+
+    obtenerCarrito() {
+        try {
+            const guardado = localStorage.getItem(this.claveCarrito());
+            if (!guardado) return [];
+            const carrito = JSON.parse(guardado);
+            if (!Array.isArray(carrito)) return [];
+            return carrito.filter(item => item && item.producto_id && Number(item.cantidad) > 0);
+        } catch (e) {
+            console.warn('Carrito corrupto, se reinicia:', e);
+            return [];
+        }
+    }
+
+    guardarCarrito(carrito) {
+        try {
+            localStorage.setItem(this.claveCarrito(), JSON.stringify(carrito));
+        } catch (e) {
+            console.warn('No se pudo guardar el carrito en localStorage:', e);
+        }
+        this.actualizarBadgeCarrito(carrito);
+    }
+
+    actualizarBadgeCarrito(carritoActual) {
+        const carrito = Array.isArray(carritoActual) ? carritoActual : this.obtenerCarrito();
+        const totalUnidades = carrito.reduce((acc, item) => acc + (Number(item.cantidad) || 0), 0);
+
+        const badge = document.getElementById('badgeCarrito');
+        if (badge) badge.textContent = totalUnidades;
+
+        const navBadge = document.getElementById('navBadgeCarrito');
+        if (navBadge) {
+            const anterior = Number(navBadge.textContent) || 0;
+            navBadge.textContent = totalUnidades;
+            navBadge.classList.toggle('d-none', totalUnidades <= 0);
+            if (totalUnidades > anterior) {
+                navBadge.classList.remove('badge-pop');
+                void navBadge.offsetWidth;
+                navBadge.classList.add('badge-pop');
+            }
+        }
+    }
+
+    agregarAlCarrito(btn) {
+        if (!btn) return;
+        const productoId = Number(btn.dataset.id);
+        const productoNombre = btn.dataset.nombre || 'Producto';
+        const productoPrecio = Number(btn.dataset.precio) || 0;
+        const productoStock = Number(btn.dataset.stock) || 0;
+
+        if (!productoId) return;
+        if (productoStock < 1) {
+            alert('Producto sin stock disponible.');
+            return;
+        }
+
+        const carrito = this.obtenerCarrito();
+        const indice = carrito.findIndex(item => Number(item.producto_id) === productoId);
+
+        if (indice >= 0) {
+            const nuevaCantidad = Number(carrito[indice].cantidad) + 1;
+            if (nuevaCantidad > productoStock) {
+                alert(`Stock insuficiente: solo quedan ${productoStock} unidad(es) disponible(s).`);
+                return;
+            }
+            carrito[indice].cantidad = nuevaCantidad;
+            carrito[indice].stock_actual = productoStock;
+        } else {
+            carrito.push({
+                producto_id: productoId,
+                nombre: productoNombre,
+                precio_cop: productoPrecio,
+                stock_actual: productoStock,
+                cantidad: 1
+            });
+        }
+
+        this.guardarCarrito(carrito);
+        this.dibujarCarrito();
+
+        const textoOriginal = btn.textContent;
+        btn.textContent = '✓ Agregado';
+        btn.disabled = true;
+        setTimeout(() => {
+            btn.textContent = textoOriginal;
+            btn.disabled = false;
+        }, 700);
+    }
+
+    incrementarItemCarrito(productoId) {
+        const idNum = Number(productoId);
+        const carrito = this.obtenerCarrito();
+        const indice = carrito.findIndex(item => Number(item.producto_id) === idNum);
+        if (indice < 0) return;
+
+        const maxStock = Number(carrito[indice].stock_actual);
+        const nuevaCantidad = Number(carrito[indice].cantidad) + 1;
+        if (Number.isFinite(maxStock) && maxStock > 0 && nuevaCantidad > maxStock) {
+            alert(`Stock insuficiente: solo quedan ${maxStock} unidad(es) disponible(s).`);
+            return;
+        }
+        carrito[indice].cantidad = nuevaCantidad;
+        this.guardarCarrito(carrito);
+        this.dibujarCarrito();
+    }
+
+    quitarDelCarrito(productoId) {
+        const idNum = Number(productoId);
+        const carrito = this.obtenerCarrito();
+        const indice = carrito.findIndex(item => Number(item.producto_id) === idNum);
+        if (indice < 0) return;
+
+        if (carrito[indice].cantidad > 1) {
+            carrito[indice].cantidad--;
+        } else {
+            carrito.splice(indice, 1);
+        }
+        this.guardarCarrito(carrito);
+        this.dibujarCarrito();
+    }
+
+    eliminarDelCarrito(productoId) {
+        const idNum = Number(productoId);
+        const carrito = this.obtenerCarrito().filter(item => Number(item.producto_id) !== idNum);
+        this.guardarCarrito(carrito);
+        this.dibujarCarrito();
+    }
+
+    limpiarCarritoSinConfirmar() {
+        this.guardarCarrito([]);
+        this.dibujarCarrito();
+    }
+
+    vaciarCarrito() {
+        if (this.obtenerCarrito().length === 0) return;
+        if (!confirm('¿Vaciar todo el carrito de compras?')) return;
+        this.limpiarCarritoSinConfirmar();
+    }
+
+    dibujarCarrito() {
+        const carrito = this.obtenerCarrito();
+        const listaCarrito = document.getElementById('listaCarrito');
+        const totalEl = document.getElementById('totalCarrito');
+
+        if (!listaCarrito || !totalEl) return;
+
+        if (carrito.length === 0) {
+            listaCarrito.innerHTML = '<p class="text-center text-muted py-4 mb-0">Tu carrito está vacío.</p>';
+            totalEl.textContent = '$0';
+            return;
+        }
+
+        const total = carrito.reduce((acc, item) => acc + ((Number(item.precio_cop) || 0) * (Number(item.cantidad) || 0)), 0);
+        totalEl.textContent = this.formatearCOP(total);
+
+        listaCarrito.innerHTML = carrito.map(item => {
+            const precio = Number(item.precio_cop) || 0;
+            const cantidad = Number(item.cantidad) || 0;
+            const subtotal = precio * cantidad;
+
+            return `
+                <div class="border-bottom pb-2 mb-2">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <div class="fw-bold text-dark small">${this.escaparHTML(item.nombre)}</div>
+                            <div class="texto-3xs text-muted">${cantidad} × ${this.formatearCOP(precio)} = <strong>${this.formatearCOP(subtotal)}</strong></div>
+                        </div>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-id="${Number(item.producto_id)}" data-accion="restar" aria-label="Restar una unidad">−</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-id="${Number(item.producto_id)}" data-accion="sumar" aria-label="Sumar una unidad">+</button>
+                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" data-id="${Number(item.producto_id)}" data-accion="eliminar" aria-label="Eliminar producto">×</button>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+    }
+
+    async confirmarPedido() {
+        const carrito = this.obtenerCarrito();
+        if (carrito.length === 0) {
+            alert('Tu carrito está vacío. Agrega productos antes de confirmar.');
+            return;
+        }
+        if (!this.userData.id) {
+            alert('Debes iniciar sesión para confirmar un pedido.');
+            return;
+        }
+
+        const formaPago = document.querySelector('input[name="pago"]:checked')?.value || 'contraentrega';
+        const dirInput = document.getElementById('direccionEntrega');
+        const direccionEntrega = dirInput ? dirInput.value.trim() : '';
+        const totalEstimado = carrito.reduce((acc, i) => acc + ((Number(i.precio_cop) || 0) * (Number(i.cantidad) || 0)), 0);
+        const etiquetaPago = formaPago === 'transferencia_simulada' ? 'Transferencia simulada' : 'Contraentrega';
+
+        if (!confirm(`¿Confirmar pedido por ${this.formatearCOP(totalEstimado)} COP?\nForma de pago: ${etiquetaPago}`)) return;
+
+        const btnConfirmar = document.getElementById('btnConfirmarPedido');
+        const textoOriginal = btnConfirmar ? btnConfirmar.textContent : '';
+        if (btnConfirmar) {
+            btnConfirmar.disabled = true;
+            btnConfirmar.textContent = 'Procesando...';
+        }
+
+        try {
+            const resp = await this.peticionAPI('/tienda/pedido', {
+                method: 'POST',
+                body: {
+                    usuario_id: this.userData.id,
+                    items: carrito.map(i => ({
+                        producto_id: Number(i.producto_id),
+                        cantidad: Number(i.cantidad)
+                    })),
+                    forma_pago: formaPago,
+                    direccion_entrega: direccionEntrega
+                }
+            });
+
+            if (!resp.ok) {
+                alert(resp.datos.mensaje || 'No se pudo crear el pedido. Inténtalo de nuevo.');
+                return;
+            }
+
+            const pedido = resp.datos?.pedido || resp.datos || {};
+            const items = Array.isArray(pedido.items) ? pedido.items : carrito;
+            const totalFinal = pedido.total_cop ?? totalEstimado;
+
+            const listaItemsHTML = items.map(item => {
+                const nombre = item.nombre || item.producto_nombre || 'Producto';
+                const cant = Number(item.cantidad) || 0;
+                const sub = item.subtotal_cop ?? ((Number(item.precio_cop) || 0) * cant);
+                return `<li class="d-flex justify-content-between gap-2 py-1 border-bottom">
+                    <span>${this.escaparHTML(nombre)} × ${cant}</span>
+                    <strong>${this.formatearCOP(sub)}</strong>
+                </li>`;
+            }).join('');
+
+            const comprobanteBody = document.getElementById('comprobanteBody');
+            if (comprobanteBody) {
+                comprobanteBody.innerHTML = `
+                    <p class="fw-bold text-cafe-oscuro mb-1">Pedido #${this.escaparHTML(pedido.id ?? '—')}</p>
+                    <p class="small text-muted mb-1">Fecha: ${new Date().toLocaleDateString('es-CO')}</p>
+                    <p class="small text-muted mb-3">Agricultor: ${this.escaparHTML(this.userData.agricultor || 'N/A')}</p>
+                    <ul class="list-unstyled small mb-3">${listaItemsHTML}</ul>
+                    <div class="d-flex justify-content-between fw-bold text-success mb-1">
+                        <span>Total</span>
+                        <span>${this.formatearCOP(totalFinal)}</span>
+                    </div>
+                    <p class="text-muted small mb-0">Forma de pago: ${this.escaparHTML(pedido.forma_pago || etiquetaPago)}</p>
+                    ${pedido.estado ? `<p class="text-muted small mb-0">Estado: ${this.escaparHTML(pedido.estado)}</p>` : ''}
+                `;
+            }
+
+            if (window.bootstrap) {
+                const offcanvasEl = document.getElementById('offcanvasCarrito');
+                if (offcanvasEl) {
+                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                    if (inst) inst.hide();
+                }
+                const modalEl = document.getElementById('modalComprobante');
+                if (modalEl) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            }
+
+            if (dirInput) dirInput.value = '';
+            this.limpiarCarritoSinConfirmar();
+            this.cargarProductos();
+        } catch (error) {
+            console.error('Error al confirmar pedido:', error);
+            alert('No se pudo conectar con el servidor. Verifica que el backend esté encendido.');
+        } finally {
+            if (btnConfirmar) {
+                btnConfirmar.disabled = false;
+                btnConfirmar.textContent = textoOriginal;
+            }
+        }
+    }
+
+    async cargarPedidosUsuario() {
+        const contenedor = document.getElementById('contenedorPedidos');
+        if (!contenedor || !this.userData.id) return;
+
+        contenedor.innerHTML = '<p class="text-center text-muted my-4">Cargando tus pedidos...</p>';
+
+        try {
+            const resp = await this.peticionAPI(`/tienda/pedidos?usuario_id=${this.userData.id}`);
+            if (!resp.ok) throw new Error(resp.datos.mensaje || 'Error al cargar pedidos');
+
+            const pedidos = Array.isArray(resp.datos)
+                ? resp.datos
+                : (Array.isArray(resp.datos?.pedidos) ? resp.datos.pedidos : []);
+
+            this.mostrarHistorialPedidos(pedidos);
+        } catch (error) {
+            console.error('Error al cargar pedidos del usuario:', error);
+            contenedor.innerHTML = '<p class="text-center text-danger my-4">No se pudieron cargar tus pedidos. Verifica que el backend esté encendido.</p>';
+        }
+    }
+
+    mostrarHistorialPedidos(pedidos) {
+        const contenedor = document.getElementById('contenedorPedidos');
+        if (!contenedor) return;
+
+        if (!Array.isArray(pedidos) || pedidos.length === 0) {
+            contenedor.innerHTML = '<div class="card shadow-sm border-0"><div class="card-body text-center text-muted py-4">Aún no has realizado ningún pedido.</div></div>';
+            return;
+        }
+
+        const tarjetas = pedidos.map(pedido => {
+            const fechaObj = pedido.fecha_pedido ? new Date(pedido.fecha_pedido) : null;
+            const fecha = (fechaObj && !isNaN(fechaObj.getTime()))
+                ? fechaObj.toLocaleDateString('es-CO')
+                : String(pedido.fecha_pedido || '');
+            const total = Number(pedido.total_cop) || 0;
+
+            let items = [];
+            if (Array.isArray(pedido.items)) {
+                items = pedido.items;
+            } else if (typeof pedido.items === 'string') {
+                try { items = JSON.parse(pedido.items); } catch (e) { items = []; }
+            }
+            items = Array.isArray(items)
+                ? items.filter(it => it && (it.nombre || it.producto_nombre || it.cantidad))
+                : [];
+
+            const itemsHTML = items.length > 0
+                ? items.map(item => `${this.escaparHTML(item.nombre || item.producto_nombre || 'Producto')} × ${Number(item.cantidad) || 0}`).join(', ')
+                : 'Sin productos';
+
+            const etiquetaPago = pedido.forma_pago === 'transferencia_simulada'
+                ? 'Transferencia simulada'
+                : (pedido.forma_pago || 'Contraentrega');
+
+            return `
+                <div class="card shadow-sm border-0 mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <h5 class="h6 fw-bold text-cafe-oscuro mb-1">Pedido #${this.escaparHTML(pedido.id)}</h5>
+                                <p class="texto-3xs text-muted mb-0">${this.escaparHTML(fecha)} · ${this.escaparHTML(etiquetaPago)}</p>
+                            </div>
+                            <div class="text-end">
+                                <p class="fw-bold text-success mb-1">${this.formatearCOP(total)}</p>
+                                ${pedido.estado ? `<span class="badge bg-light text-dark border texto-3xs text-uppercase">${this.escaparHTML(pedido.estado)}</span>` : ''}
+                            </div>
+                        </div>
+                        <p class="small text-muted mb-0">${itemsHTML}</p>
+                    </div>
+                </div>`;
+        }).join('');
+
+        contenedor.innerHTML = `<h3 class="h6 fw-bold text-uppercase text-muted mb-3">Historial de pedidos</h3>${tarjetas}`;
+    }
+
+    buscarConDebounce(callback, espera = 300) {
+        let timer;
+        return () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => callback(), espera);
+        };
+    }
 }
 
-// Se inicia la aplicación cuando el navegador terminó de cargar el HTML.
 document.addEventListener('DOMContentLoaded', () => {
     new GestorCafePro();
 });
